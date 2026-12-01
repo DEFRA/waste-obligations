@@ -27,6 +27,20 @@ test("the compliance search mapping lists all eight awaiting PRNs", () => {
   assert.equal(search.Response.BodyAsJson.totalItems, 8);
 });
 
+test("every note the compliance search lists can be opened on its own", () => {
+  const search = mappingNamed(prnMappings.prnMappings, "journey-compliance-scheme-prns.json");
+  const singleReads = new Set(
+    prnMappings.prnMappings
+      .map(([, mapping]) => mapping.Request?.Path?.Matchers?.[0]?.Pattern)
+      .filter((path) => typeof path === "string" && path.startsWith("/api/v1/prn/"))
+      .map((path) => path.slice("/api/v1/prn/".length)),
+  );
+
+  for (const prn of search.Response.BodyAsJson.items) {
+    assert.ok(singleReads.has(prn.externalId), `${prn.prnNumber} has no single-PRN mapping`);
+  }
+});
+
 test("every PRN mapping file name is unique", () => {
   const names = prnMappings.prnMappings.map(([name]) => name);
 
