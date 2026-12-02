@@ -20,6 +20,7 @@ import {
     awaitingCompliancePern,
     complianceAwaitingPrns,
     complianceAwaitingSearchItems,
+    complianceDecemberWastePrns,
     compliancePrn,
     producerPrns,
     rejectedCompliancePrn,
@@ -243,9 +244,10 @@ prnMappings.push(
     ],
 );
 
-// Single-PRN reads for the compliance scheme's awaiting PRNs: a selected PRN is
-// read again before it is accepted.
-for (const prn of complianceAwaitingPrns.slice(1)) {
+// Single-PRN reads for the compliance scheme's awaiting PRNs, December waste
+// included: a selected PRN is read again before it is accepted, and a December
+// waste note is opened to choose the year it counts towards.
+for (const prn of [...complianceAwaitingPrns.slice(1), ...complianceDecemberWastePrns]) {
     prnMappings.push([
         `journey-compliance-scheme-prn-${prn.prnNumber}.json`,
         singlePrnMapping(prn),
