@@ -292,6 +292,35 @@ export const complianceAwaitingSearchItems = [
     ...complianceDecemberWastePrns,
 ];
 
+// Notes awaiting acceptance that have expired: standard notes from the year before the journey year, which can no
+// longer go into any year. The awaiting searches without a year list them, as the backend does, but a year's search
+// and the obligation calculation leave them out, so the year lists, counts and totals the other journeys check are
+// unchanged. Both are Steel and the oldest notes. Numbers match the local seed in
+// waste-obligations-journey-tests/data/prns.data.js.
+export const expiredPrn = (prnNumber, externalId, issueDate) => ({
+    ...prnFixture(prnNumber, externalId, PRN_MATERIAL_STEEL, 100, issueDate),
+    issuerNotes: "Journey expired note fixture",
+    accreditationYear: PRN_PREVIOUS_OBLIGATION_YEAR,
+    obligationYear: PRN_PREVIOUS_OBLIGATION_YEAR,
+});
+
+export const producerExpiredPrns = [
+    expiredPrn("PRN882", "e8a1c0d2-5b7f-4c3e-9a61-0d4f2b8c7882", "2025-06-10T10:00:00Z"),
+];
+
+export const complianceExpiredPrns = [
+    {
+        ...expiredPrn("PERN883", "e8a1c0d2-5b7f-4c3e-9a61-0d4f2b8c7883", "2025-06-10T10:00:00Z"),
+        organisationId: complianceSchemeId,
+        organisationName: compliancePrn.organisationName,
+        isExport: true,
+    },
+];
+
+// What the awaiting searches return when no year is asked for.
+export const producerAwaitingSearchPrns = [...producerPrns, ...producerExpiredPrns];
+export const complianceAwaitingSearchAll = [...complianceAwaitingSearchItems, ...complianceExpiredPrns];
+
 export const rejectedCompliancePrn = rejectedPrn({
     ...prnFixture(
         "PERN459",
