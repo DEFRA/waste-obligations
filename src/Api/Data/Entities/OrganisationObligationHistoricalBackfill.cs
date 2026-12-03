@@ -16,9 +16,9 @@ public record OrganisationObligationHistoricalBackfill
 
     [BsonIgnore]
     [JsonIgnore]
-    public Guid[] OrganisationIds
+    public IEnumerable<Guid> OrganisationIds
     {
-        get => [.. Targets.Select(x => x.OrganisationId)];
+        get => Targets.Select(x => x.OrganisationId);
         init =>
             Targets = [
                 .. value.Select(organisationId => new OrganisationObligationHistoricalBackfillTarget

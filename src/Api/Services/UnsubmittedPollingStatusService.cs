@@ -201,7 +201,7 @@ public class UnsubmittedPollingStatusService(
                 .. historicalBackfills.Select(backfill => new OrganisationObligationHistoricalBackfillPollingStatus
                 {
                     ObligationYear = backfill.ObligationYear,
-                    PotentialHydrationOrganisationCount = backfill.OrganisationIds.Length,
+                    PotentialHydrationOrganisationCount = backfill.Targets.Length,
                     Status = HistoricalBackfillStatus(backfill),
                     RequestedAt = backfill.RequestedAt,
                     CompletedAt = backfill.CompletedAt,

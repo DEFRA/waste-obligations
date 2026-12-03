@@ -48,7 +48,7 @@ public class UnsubmittedHistoricalBackfillService(
                     return new UnsubmittedHistoricalBackfillYear
                     {
                         ObligationYear = group.Key,
-                        PotentialHydrationOrganisationCount = creation.Backfill.OrganisationIds.Length,
+                        PotentialHydrationOrganisationCount = creation.Backfill.Targets.Length,
                         Status = Status(creation),
                     };
                 })
