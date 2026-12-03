@@ -23,6 +23,8 @@ import {
     complianceDecemberWastePrns,
     compliancePrn,
     producerPrns,
+    cancelledCompliancePrn,
+    cancelledProducerPrn,
     rejectedCompliancePrn,
     rejectedProducerPrn,
 } from "./journey-prns.mjs";
@@ -155,6 +157,7 @@ export const singlePrnMapping = (prn) =>
 
 export const acceptedFilter = [queryParam("filterBy", "accepted-all")];
 export const rejectedFilter = [queryParam("filterBy", "rejected-all")];
+export const cancelledFilter = [queryParam("filterBy", "cancelled-all")];
 
 export const compliancePrnSearchMapping = (params, body, priority) => ({
     Priority: priority,
@@ -203,6 +206,18 @@ prnMappings.push(
         singlePrnMapping(rejectedProducerPrn),
     ],
     [
+        "journey-producer-prns-filter-cancelled-all.json",
+        prnSearchMapping(
+            cancelledFilter,
+            { items: [cancelledProducerPrn], totalItems: 1 },
+            PRN_MAPPING_2,
+        ),
+    ],
+    [
+        "journey-producer-cancelled-prn.json",
+        singlePrnMapping(cancelledProducerPrn),
+    ],
+    [
         "journey-compliance-scheme-prns.json",
         compliancePrnSearchMapping(
             [],
@@ -241,6 +256,18 @@ prnMappings.push(
     [
         "journey-compliance-scheme-rejected-prn.json",
         singlePrnMapping(rejectedCompliancePrn),
+    ],
+    [
+        "journey-compliance-scheme-prns-filter-cancelled-all.json",
+        compliancePrnSearchMapping(
+            cancelledFilter,
+            { items: [cancelledCompliancePrn], totalItems: 1 },
+            PRN_MAPPING_2,
+        ),
+    ],
+    [
+        "journey-compliance-scheme-cancelled-prn.json",
+        singlePrnMapping(cancelledCompliancePrn),
     ],
 );
 
