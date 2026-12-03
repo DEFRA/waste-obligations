@@ -23,9 +23,25 @@ public class ComplianceDeclarationTests
         var draft = CreateDraft();
         var user = UserFixture.Default().Create();
 
-        var act = () => draft.Submit(user, DateTime.Now);
+        var act = () => draft.Submit(user, DateTime.Now, 2026);
 
         act.Should().Throw<ArgumentException>().And.Message.Should().Be("Timestamp should be UTC");
+    }
+
+    [Theory]
+    [InlineData(2025, false)]
+    [InlineData(2026, true)]
+    [InlineData(2027, true)]
+    public void Submit_EnforcesYearLock(int obligationYear, bool allowed)
+    {
+        var draft = CreateDraft() with { ObligationYear = obligationYear };
+        var user = UserFixture.Default().Create();
+        var act = () => draft.Submit(user, UtcNow, 2026);
+
+        if (allowed)
+            act().Status.Should().Be(ComplianceDeclarationStatus.Submitted);
+        else
+            act.Should().Throw<EntityException>();
     }
 
     [Theory]
@@ -36,7 +52,7 @@ public class ComplianceDeclarationTests
         var draft = CreateDraft();
         var user = UserFixture.Default().With(x => x.Locale, UserLocale.Cy).Create();
 
-        var submitted = draft.Submit(user, UtcNow);
+        var submitted = draft.Submit(user, UtcNow, 2026);
 
         var accepted = submitted.UpdateStatus(
             ComplianceDeclarationStatus.Accepted,
@@ -124,7 +140,7 @@ public class ComplianceDeclarationTests
         );
         var user = UserFixture.Default().Create();
 
-        var submitted = draft.Submit(user, UtcNow);
+        var submitted = draft.Submit(user, UtcNow, 2026);
 
         submitted.ObligationCoveragePercentage.Should().Be(40m);
     }
@@ -169,7 +185,7 @@ public class ComplianceDeclarationTests
                 .Create()
         );
 
-        var submitted = draft.Submit(UserFixture.Default().Create(), UtcNow);
+        var submitted = draft.Submit(UserFixture.Default().Create(), UtcNow, 2026);
         var summary = OrganisationObligationSummaryMapper.Map(
             draft.Organisation.Id,
             draft.ObligationYear,
@@ -200,7 +216,7 @@ public class ComplianceDeclarationTests
         );
         var user = UserFixture.Default().Create();
 
-        var submitted = draft.Submit(user, UtcNow);
+        var submitted = draft.Submit(user, UtcNow, 2026);
 
         submitted.ObligationCoveragePercentage.Should().Be(33m);
     }
@@ -217,7 +233,7 @@ public class ComplianceDeclarationTests
         );
         var user = UserFixture.Default().Create();
 
-        var submitted = draft.Submit(user, UtcNow);
+        var submitted = draft.Submit(user, UtcNow, 2026);
 
         submitted.ObligationCoveragePercentage.Should().Be(0m);
     }
@@ -242,7 +258,7 @@ public class ComplianceDeclarationTests
         );
         var user = UserFixture.Default().Create();
 
-        var submitted = draft.Submit(user, UtcNow);
+        var submitted = draft.Submit(user, UtcNow, 2026);
 
         submitted.ObligationCoveragePercentage.Should().Be(1m);
     }
@@ -251,6 +267,7 @@ public class ComplianceDeclarationTests
         new()
         {
             Organisation = OrganisationFixture.Organisation().Create(),
+            ObligationYear = 2026,
             ObligationStatus = "Met",
             SubmitterName = "Submitter",
         };
