@@ -190,3 +190,11 @@ test("every state-specific read keeps its scenario in that state", () => {
     assert.equal(mapping.SetStateTo, mapping.WhenStateIs);
   }
 });
+
+test("in the journey state the producer's awaiting search leaves out the expired note, as the year's search does", () => {
+  const awaiting = mappingNamed(obligationMappings.obligationMappings, "journey-producer-prns-journey-accepted-awaiting.json");
+  const numbers = awaiting.Response.BodyAsJson.items.map((prn) => prn.prnNumber);
+
+  assert.ok(!numbers.includes("PRN882"));
+  assert.equal(awaiting.Response.BodyAsJson.totalItems, numbers.length);
+});
