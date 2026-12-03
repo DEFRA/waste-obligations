@@ -282,6 +282,61 @@ test("generates accepted PRN mappings for the accepted confirmation view", async
     assert.ok(awaiting.Response.BodyAsJson.items.every((item) => item.prnStatus === "AWAITINGACCEPTANCE"));
 });
 
+test("generates cancelled PRN mappings for the PDF download view", async (context) => {
+    const outputDirectory = await mkdtemp(join(tmpdir(), mappingsDirectoryPrefix));
+    context.after(() => rm(outputDirectory, { force: true, recursive: true }));
+
+    await runGenerator(outputDirectory, {
+        WASTE_OBLIGATION_ORG_ID: directProducerId,
+        WASTE_OBLIGATION_CSO_ORG_ID: complianceSchemeId,
+        WASTE_OBLIGATION_SUBMITTER_ID: submitterId,
+        WASTE_OBLIGATION_SUBMITTER_EMAIL: submitterEmail,
+    });
+
+    const cancelledParams = [
+        { Name: "filterBy", Matchers: [{ Name: "ExactMatcher", Pattern: "cancelled-all" }] },
+    ];
+
+    for (const [account, organisationId, number, isExport] of [
+        ["producer", directProducerId, "PRN134", false],
+        ["compliance-scheme", complianceSchemeId, "PERN460", true],
+    ]) {
+        const search = await readMapping(
+            outputDirectory,
+            `journey-${account}-prns-filter-cancelled-all.json`,
+        );
+        assert.equal(search.Priority, 2);
+        assert.deepEqual(search.Request.Params, cancelledParams);
+        assert.equal(search.Request.Headers[0].Matchers[0].Pattern, organisationId);
+        const [prn] = search.Response.BodyAsJson.items;
+        assert.equal(search.Response.BodyAsJson.totalItems, 1);
+        assert.equal(prn.prnNumber, number);
+        assert.match(
+            prn.externalId,
+            /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
+        );
+        assert.equal(prn.prnStatus, "CANCELLED");
+        assert.equal(prn.organisationId, organisationId);
+        assert.equal(prn.isExport, isExport);
+
+        const single = await readMapping(outputDirectory, `journey-${account}-cancelled-prn.json`);
+        assert.equal(single.Request.Path.Matchers[0].Pattern, `/api/v1/prn/${prn.externalId}`);
+        assert.deepEqual(single.Request.Headers, search.Request.Headers);
+        assert.deepEqual(single.Response.BodyAsJson, prn);
+    }
+
+    for (const name of [
+        "journey-producer-prns-filter-awaiting-all.json",
+        "journey-compliance-scheme-prns.json",
+    ]) {
+        const awaiting = await readMapping(outputDirectory, name);
+        assert.ok(
+            awaiting.Response.BodyAsJson.items.every((item) => item.prnStatus !== "CANCELLED"),
+            name,
+        );
+    }
+});
+
 test("generates rejected PRN mappings for the PDF download view", async (context) => {
     const outputDirectory = await mkdtemp(join(tmpdir(), mappingsDirectoryPrefix));
     context.after(() => rm(outputDirectory, { force: true, recursive: true }));

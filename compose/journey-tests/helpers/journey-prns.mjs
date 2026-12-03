@@ -246,6 +246,20 @@ export const rejectedProducerPrn = rejectedPrn(
     ),
 );
 
+// The PDF journey also opens a cancelled note: a PRN for the producer and a
+// PERN for the scheme. These stay off the awaiting lists.
+export const cancelledPrn = (prn) => ({ ...prn, prnStatus: "CANCELLED" });
+
+export const cancelledProducerPrn = cancelledPrn(
+    prnFixture(
+        "PRN134",
+        "abba3f65-e80c-49c5-adf0-1dbcb8331a5c",
+        PRN_MATERIAL_GLASS_OTHER,
+        PRN_TONNAGE_40,
+        "2026-01-22T09:30:00Z",
+    ),
+);
+
 // The CSO awaiting list starts as a PRN. The PDF journey also needs a PERN.
 export const awaitingCompliancePern = {
     ...prnFixture(
@@ -285,6 +299,19 @@ export const rejectedCompliancePrn = rejectedPrn({
         "Plastic",
         PRN_TONNAGE_75,
         "2026-01-15T09:30:00Z",
+    ),
+    organisationId: complianceSchemeId,
+    organisationName: compliancePrn.organisationName,
+    isExport: true,
+});
+
+export const cancelledCompliancePrn = cancelledPrn({
+    ...prnFixture(
+        "PERN460",
+        "c9a2f2ff-4f8c-4916-a67d-d7fff18c6b6c",
+        "Plastic",
+        PRN_TONNAGE_75,
+        "2026-01-16T09:30:00Z",
     ),
     organisationId: complianceSchemeId,
     organisationName: compliancePrn.organisationName,
