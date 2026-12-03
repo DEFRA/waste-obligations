@@ -8,8 +8,9 @@ import * as prnMappings from "./prn-mappings.mjs";
 test("the producer search mapping lists every awaiting PRN and sorts newest first by default", () => {
   const search = mappingNamed(prnMappings.prnMappings, "journey-producer-prns.json");
 
-  assert.equal(search.Response.BodyAsJson.totalItems, 11);
+  assert.equal(search.Response.BodyAsJson.totalItems, 12);
   assert.equal(search.Response.BodyAsJson.items[0].prnNumber, "PRN123");
+  assert.equal(search.Response.BodyAsJson.items.at(-1).prnNumber, "PRN882");
 });
 
 test("the aluminium filter returns only the aluminium PRNs", () => {
@@ -21,10 +22,11 @@ test("the aluminium filter returns only the aluminium PRNs", () => {
   );
 });
 
-test("the compliance search mapping lists all eight awaiting PRNs", () => {
+test("the compliance search mapping lists all nine awaiting notes, the expired PERN last", () => {
   const search = mappingNamed(prnMappings.prnMappings, "journey-compliance-scheme-prns.json");
 
-  assert.equal(search.Response.BodyAsJson.totalItems, 8);
+  assert.equal(search.Response.BodyAsJson.totalItems, 9);
+  assert.equal(search.Response.BodyAsJson.items.at(-1).prnNumber, "PERN883");
 });
 
 test("every note the compliance search lists can be opened on its own", () => {
@@ -103,10 +105,43 @@ test("a year no note can be accepted into answers with an empty list whatever th
   assert.ok(next.Priority < priorityOf(prnMappings.prnMappings, "journey-producer-prns-filter-awaiting-all-sort-date-issued-desc.json"));
 });
 
-test("the journey year needs no year-wide mapping because every note is acceptable into it", () => {
-  const names = prnMappings.prnMappings.map(([name]) => name);
+test("the journey year's year-wide mapping lists every note but the expired one, which no year takes", () => {
+  const year = mappingNamed(prnMappings.prnMappings, `journey-producer-prns-year-${journeyYear}.json`);
+  const numbers = year.Response.BodyAsJson.items.map((prn) => prn.prnNumber);
 
-  assert.equal(names.includes(`journey-producer-prns-year-${journeyYear}.json`), false);
+  assert.equal(year.Response.BodyAsJson.totalItems, 11);
+  assert.equal(numbers.includes("PRN882"), false);
+});
+
+test("the expired notes are listed without a year but in no year, and each can be opened on its own", () => {
+  const singleReads = new Set(
+    prnMappings.prnMappings
+      .map(([, mapping]) => mapping.Request?.Path?.Matchers?.[0]?.Pattern)
+      .filter((path) => typeof path === "string"),
+  );
+
+  for (const prn of [...prns.producerExpiredPrns, ...prns.complianceExpiredPrns]) {
+    assert.equal(prn.prnStatus, "AWAITINGACCEPTANCE");
+    assert.equal(prn.decemberWaste, false);
+    assert.ok(singleReads.has(`/api/v1/prn/${prn.externalId}`), `${prn.prnNumber} has no single-PRN mapping`);
+    for (const year of [journeyYear, journeyYear + 1]) {
+      for (const [name, mapping] of prnMappings.prnMappings.filter(([n]) => n.includes(`-year-${year}`))) {
+        assert.equal(
+          (mapping.Response?.BodyAsJson?.items ?? []).some((item) => item.prnNumber === prn.prnNumber),
+          false,
+          `${prn.prnNumber} is in ${name}`,
+        );
+      }
+    }
+  }
+  assert.equal(prns.complianceExpiredPrns[0].isExport, true);
+});
+
+test("the expired notes stay out of the obligation inputs, so the awaiting counts and totals are unchanged", () => {
+  const expired = new Set([...prns.producerExpiredPrns, ...prns.complianceExpiredPrns].map((prn) => prn.prnNumber));
+
+  assert.equal(prns.producerPrns.some((prn) => expired.has(prn.prnNumber)), false);
+  assert.equal(prns.complianceAwaitingSearchItems.some((prn) => expired.has(prn.prnNumber)), false);
 });
 
 test("single-item pages return the nth newest note and the full total", () => {
@@ -218,7 +253,14 @@ test("a year with no acceptable notes needs no filter or sort stubs because the 
 });
 
 test("a year every note can be accepted into leaves filtering and sorting to the filter and sort mappings", () => {
-  const { producer } = yearMappingsAt(outsideWindow);
+  const producer = prnMappings.yearMappings({
+    prefix: "journey-producer-prns",
+    searchMapping: prnMappings.prnSearchMapping,
+    items: prns.producerPrns,
+    filters: prnMappings.prnFilters,
+    sorts: prnMappings.prnSorts,
+    now: outsideWindow,
+  });
   const names = producer.map(([name]) => name).filter((name) => name.includes(`-year-${journeyYear}-`));
 
   assert.equal(names.some((name) => name.includes("-filter-") || name.includes("-sort-")), false);
