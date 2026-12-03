@@ -287,8 +287,8 @@ for (const prn of [...complianceAwaitingPrns.slice(1), ...complianceDecemberWast
 // Single-PRN reads for the expired notes: the journey opens each one, and its
 // accept and reject steps read it again.
 for (const [prefix, prn] of [
-    ...producerExpiredPrns.map((prn) => ["journey-producer-prn", prn]),
-    ...complianceExpiredPrns.map((prn) => ["journey-compliance-scheme-prn", prn]),
+    ...producerExpiredPrns.map((note) => ["journey-producer-prn", note]),
+    ...complianceExpiredPrns.map((note) => ["journey-compliance-scheme-prn", note]),
 ]) {
     prnMappings.push([`${prefix}-${prn.prnNumber}.json`, singlePrnMapping(prn)]);
 }
