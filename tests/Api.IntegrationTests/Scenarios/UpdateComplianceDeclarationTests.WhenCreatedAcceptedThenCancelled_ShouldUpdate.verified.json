@@ -23,7 +23,7 @@
     "regulator": "Regulator",
     "regulatorEmail": "regulator@email.com"
   },
-  "obligationYear": 2026,
+  "obligationYear": "{Scrubbed}",
   "obligations": [
     {
       "material": "Plastic",

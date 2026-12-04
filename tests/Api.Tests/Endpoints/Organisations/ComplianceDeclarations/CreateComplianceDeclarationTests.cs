@@ -11,6 +11,7 @@ using Defra.WasteObligations.Testing.Fixtures.Dtos;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Time.Testing;
 using MongoDB.Bson;
+using NSubstitute;
 
 namespace Defra.WasteObligations.Api.Tests.Endpoints.Organisations.ComplianceDeclarations;
 
@@ -23,6 +24,8 @@ public class CreateComplianceDeclarationTests : EndpointTestBase
         TimeProvider.SetUtcNow(new DateTimeOffset(2026, 4, 26, 14, 0, 0, TimeSpan.Zero));
     }
 
+    private IEmailService EmailService { get; } = Substitute.For<IEmailService>();
+
     private FakeTimeProvider TimeProvider { get; }
     private FakeComplianceDeclarationService ComplianceDeclarationService { get; } = new();
     private FakeWasteOrganisationsService WasteOrganisationsService { get; } = new();
@@ -32,6 +35,40 @@ public class CreateComplianceDeclarationTests : EndpointTestBase
         services.AddTransient<IWasteOrganisationsService>(_ => WasteOrganisationsService);
         services.AddTransient<IComplianceDeclarationService>(_ => ComplianceDeclarationService);
         services.AddTransient<TimeProvider>(_ => TimeProvider);
+        services.AddTransient<IEmailService>(_ => EmailService);
+    }
+
+    [Theory]
+    [InlineData("2027-01-31T23:59:59Z", HttpStatusCode.Created)]
+    [InlineData("2027-02-01T00:00:00Z", HttpStatusCode.UnprocessableEntity)]
+    public async Task SubmissionAtYearCutover_EnforcesLock(string instant, HttpStatusCode expected)
+    {
+        TimeProvider.SetUtcNow(DateTimeOffset.Parse(instant, System.Globalization.CultureInfo.InvariantCulture));
+        var created = false;
+        ComplianceDeclarationService.CreateNewId = () =>
+        {
+            created = true;
+            return ObjectId.GenerateNewId();
+        };
+        var client = CreateClient(testUser: TestUser.WriteOnly);
+        var response = await client.PostAsJsonAsync(
+            Testing.Endpoints.Organisations.ComplianceDeclarations.Create(FakeWasteOrganisationsService.OrganisationId),
+            CreateComplianceDeclarationRequestFixture
+                .DirectProducer(FakeWasteOrganisationsService.OrganisationId)
+                .With(x => x.ObligationYear, 2026)
+                .Create(),
+            TestContext.Current.CancellationToken
+        );
+
+        response.StatusCode.Should().Be(expected);
+        created.Should().Be(expected == HttpStatusCode.Created);
+        if (expected == HttpStatusCode.UnprocessableEntity)
+        {
+            await EmailService
+                .DidNotReceiveWithAnyArgs()
+                .SendSubmittedEmail(default!, default!, TestContext.Current.CancellationToken);
+            await VerifyJson(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        }
     }
 
     [Fact]

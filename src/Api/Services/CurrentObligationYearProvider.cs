@@ -7,16 +7,14 @@ public class CurrentObligationYearProvider(TimeProvider timeProvider) : ICurrent
     public int GetCurrentObligationYear()
     {
         var utcNow = timeProvider.GetUtcNow();
-        var localNow = TimeZoneInfo.ConvertTime(utcNow, UnitedKingdomTimeZone);
-
-        return GetCurrentObligationYear(localNow);
+        return GetCurrentObligationYear(utcNow);
     }
 
     public ObligationYearHandover GetHandover(TimeSpan outgoingYearGracePeriod)
     {
         var utcNow = timeProvider.GetUtcNow();
         var localNow = TimeZoneInfo.ConvertTime(utcNow, UnitedKingdomTimeZone);
-        var currentObligationYear = GetCurrentObligationYear(localNow);
+        var currentObligationYear = GetCurrentObligationYear(utcNow);
 
         if (localNow.Month is 1)
         {
@@ -36,6 +34,9 @@ public class CurrentObligationYearProvider(TimeProvider timeProvider) : ICurrent
         return new ObligationYearHandover(currentObligationYear);
     }
 
-    private static int GetCurrentObligationYear(DateTimeOffset localNow) =>
-        localNow.Month is 1 ? localNow.Year - 1 : localNow.Year;
+    public static int GetCurrentObligationYear(DateTimeOffset instant)
+    {
+        var localNow = TimeZoneInfo.ConvertTime(instant, UnitedKingdomTimeZone);
+        return localNow.Month is 1 ? localNow.Year - 1 : localNow.Year;
+    }
 }

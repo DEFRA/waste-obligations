@@ -1,4 +1,5 @@
 using Defra.WasteObligations.Api.Data;
+using Defra.WasteObligations.Api.Services;
 
 namespace Defra.WasteObligations.Api.Dtos;
 
@@ -22,7 +23,12 @@ public static class Mappers
             IsRegulation43Compliant = dto.IsRegulation43Compliant,
         };
 
-        return draft.Submit(dto.User.ToEntity(), timeProvider.GetUtcNowWithoutMicroseconds());
+        var timestamp = timeProvider.GetUtcNowWithoutMicroseconds();
+        return draft.Submit(
+            dto.User.ToEntity(),
+            timestamp,
+            CurrentObligationYearProvider.GetCurrentObligationYear(timestamp)
+        );
     }
 
     private static Data.Entities.Obligation ToEntity(this Obligation dto) =>

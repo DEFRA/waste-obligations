@@ -42,7 +42,13 @@ public class UpdateComplianceDeclarationTests : IntegrationTestBase
 
         var response = await client.PostAsJsonAsync(
             Testing.Endpoints.Organisations.ComplianceDeclarations.Create(organisationId),
-            CreateComplianceDeclarationRequestFixture.DirectProducer(organisationId).Create(),
+            CreateComplianceDeclarationRequestFixture
+                .DirectProducer(organisationId)
+                .With(
+                    x => x.ObligationYear,
+                    CurrentObligationYearProvider.GetCurrentObligationYear(DateTimeOffset.UtcNow)
+                )
+                .Create(),
             TestContext.Current.CancellationToken
         );
 
@@ -77,7 +83,12 @@ public class UpdateComplianceDeclarationTests : IntegrationTestBase
             TestContext.Current.CancellationToken
         );
 
-        await VerifyJson(complianceDeclaration).ScrubTopLevelIdMember().DisableDateCounting();
+        using var document = JsonDocument.Parse(complianceDeclaration);
+        document.RootElement.GetProperty("obligationYear").GetInt32().Should().Be(result.ObligationYear);
+        await VerifyJson(complianceDeclaration)
+            .ScrubTopLevelIdMember()
+            .ScrubMembers("obligationYear")
+            .DisableDateCounting();
         await AssertAnalyticsEventQueued(sqsClient, result.Id, Update, Amended);
     }
 
@@ -92,7 +103,13 @@ public class UpdateComplianceDeclarationTests : IntegrationTestBase
 
         var response = await client.PostAsJsonAsync(
             Testing.Endpoints.Organisations.ComplianceDeclarations.Create(organisationId),
-            CreateComplianceDeclarationRequestFixture.DirectProducer(organisationId).Create(),
+            CreateComplianceDeclarationRequestFixture
+                .DirectProducer(organisationId)
+                .With(
+                    x => x.ObligationYear,
+                    CurrentObligationYearProvider.GetCurrentObligationYear(DateTimeOffset.UtcNow)
+                )
+                .Create(),
             TestContext.Current.CancellationToken
         );
 
@@ -118,7 +135,12 @@ public class UpdateComplianceDeclarationTests : IntegrationTestBase
             TestContext.Current.CancellationToken
         );
 
-        await VerifyJson(complianceDeclaration).ScrubTopLevelIdMember().DisableDateCounting();
+        using var document = JsonDocument.Parse(complianceDeclaration);
+        document.RootElement.GetProperty("obligationYear").GetInt32().Should().Be(result.ObligationYear);
+        await VerifyJson(complianceDeclaration)
+            .ScrubTopLevelIdMember()
+            .ScrubMembers("obligationYear")
+            .DisableDateCounting();
         await AssertAnalyticsEventQueued(sqsClient, result.Id, Update, Amended);
 
         await WaitForAsync(async () =>
@@ -168,7 +190,13 @@ public class UpdateComplianceDeclarationTests : IntegrationTestBase
 
         var createResponse = await client.PostAsJsonAsync(
             Testing.Endpoints.Organisations.ComplianceDeclarations.Create(organisationId),
-            CreateComplianceDeclarationRequestFixture.DirectProducer(organisationId).Create(),
+            CreateComplianceDeclarationRequestFixture
+                .DirectProducer(organisationId)
+                .With(
+                    x => x.ObligationYear,
+                    CurrentObligationYearProvider.GetCurrentObligationYear(DateTimeOffset.UtcNow)
+                )
+                .Create(),
             TestContext.Current.CancellationToken
         );
 
@@ -212,7 +240,13 @@ public class UpdateComplianceDeclarationTests : IntegrationTestBase
 
         var createResponse = await client.PostAsJsonAsync(
             Testing.Endpoints.Organisations.ComplianceDeclarations.Create(wasteOrganisationId),
-            CreateComplianceDeclarationRequestFixture.ComplianceScheme(wasteOrganisationId).Create(),
+            CreateComplianceDeclarationRequestFixture
+                .ComplianceScheme(wasteOrganisationId)
+                .With(
+                    x => x.ObligationYear,
+                    CurrentObligationYearProvider.GetCurrentObligationYear(DateTimeOffset.UtcNow)
+                )
+                .Create(),
             TestContext.Current.CancellationToken
         );
 
@@ -258,7 +292,13 @@ public class UpdateComplianceDeclarationTests : IntegrationTestBase
 
         var createResponse = await client.PostAsJsonAsync(
             Testing.Endpoints.Organisations.ComplianceDeclarations.Create(organisationId),
-            CreateComplianceDeclarationRequestFixture.ComplianceScheme(organisationId).Create(),
+            CreateComplianceDeclarationRequestFixture
+                .ComplianceScheme(organisationId)
+                .With(
+                    x => x.ObligationYear,
+                    CurrentObligationYearProvider.GetCurrentObligationYear(DateTimeOffset.UtcNow)
+                )
+                .Create(),
             TestContext.Current.CancellationToken
         );
 
@@ -303,7 +343,13 @@ public class UpdateComplianceDeclarationTests : IntegrationTestBase
 
         var createResponse = await client.PostAsJsonAsync(
             Testing.Endpoints.Organisations.ComplianceDeclarations.Create(organisationId),
-            CreateComplianceDeclarationRequestFixture.DirectProducer(organisationId).Create(),
+            CreateComplianceDeclarationRequestFixture
+                .DirectProducer(organisationId)
+                .With(
+                    x => x.ObligationYear,
+                    CurrentObligationYearProvider.GetCurrentObligationYear(DateTimeOffset.UtcNow)
+                )
+                .Create(),
             TestContext.Current.CancellationToken
         );
 
