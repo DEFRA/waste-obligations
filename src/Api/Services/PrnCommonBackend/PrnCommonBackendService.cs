@@ -150,10 +150,10 @@ public class PrnCommonBackendService(HttpClient httpClient, ILogger<PrnCommonBac
         );
     }
 
-    // The PRN common backend applies the whole list in one transaction: a missing
-    // PRN (404), or one whose current status differs from the requested one
-    // (409), leaves every PRN unchanged. A PRN already in the requested status is
-    // updated again rather than rejected.
+    // The common backend applies the batch atomically. A matching status and unchanged
+    // year is a no-op, but a mismatching ExpectedStatus conflicts even for a no-op.
+    // An accepted PRN cannot be accepted into another year; year validation can return
+    // 422. This client currently treats that downstream response as an HTTP failure.
     public async Task<PrnStatusUpdateResult> UpdatePrnStatuses(
         Guid organisationId,
         Guid userId,
