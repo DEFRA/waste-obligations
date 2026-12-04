@@ -5,6 +5,7 @@ using System.Text.Json;
 using AutoFixture;
 using AwesomeAssertions;
 using Defra.WasteObligations.Api.Data;
+using Defra.WasteObligations.Api.Services;
 using Defra.WasteObligations.Api.Services.ObligationCalculations;
 using Defra.WasteObligations.AuditEvents.Logging;
 using Defra.WasteObligations.Testing.Authentication;
@@ -270,7 +271,13 @@ public class SnsAnalyticsEventSenderTests : IntegrationTestBase
         );
         var response = await client.PostAsJsonAsync(
             Testing.Endpoints.Organisations.ComplianceDeclarations.Create(organisationId),
-            CreateComplianceDeclarationRequestFixture.DirectProducer(organisationId).Create(),
+            CreateComplianceDeclarationRequestFixture
+                .DirectProducer(organisationId)
+                .With(
+                    x => x.ObligationYear,
+                    CurrentObligationYearProvider.GetCurrentObligationYear(DateTimeOffset.UtcNow)
+                )
+                .Create(),
             TestContext.Current.CancellationToken
         );
 

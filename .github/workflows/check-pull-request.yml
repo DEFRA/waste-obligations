@@ -197,6 +197,12 @@ jobs:
           path: journey-tests-action
           persist-credentials: false
 
+      - name: Set journey obligation year
+        shell: bash
+        run: |
+          year=$(node --input-type=module -e "import { complianceYearOn } from './compose/journey-tests/helpers/journey-year.mjs'; process.stdout.write(String(complianceYearOn()))")
+          printf 'JOURNEY_YEAR=%s\nJOURNEY_TEST_OBLIGATION_YEAR=%s\n' "$year" "$year" >> "$GITHUB_ENV"
+
       - name: Run journey profiles
         uses: ./journey-tests-action/run-journey-tests
         with:

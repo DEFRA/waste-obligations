@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using AutoFixture;
 using AwesomeAssertions;
+using Defra.WasteObligations.Api.Services;
 using Defra.WasteObligations.Api.Services.WasteOrganisations;
 using Defra.WasteObligations.AuditEvents.Entities;
 using Defra.WasteObligations.Testing;
@@ -36,7 +37,13 @@ public class CreateComplianceDeclarationTests : IntegrationTestBase
 
         var response = await client.PostAsJsonAsync(
             Testing.Endpoints.Organisations.ComplianceDeclarations.Create(organisationId),
-            CreateComplianceDeclarationRequestFixture.DirectProducer(organisationId).Create(),
+            CreateComplianceDeclarationRequestFixture
+                .DirectProducer(organisationId)
+                .With(
+                    x => x.ObligationYear,
+                    CurrentObligationYearProvider.GetCurrentObligationYear(DateTimeOffset.UtcNow)
+                )
+                .Create(),
             TestContext.Current.CancellationToken
         );
 
@@ -100,7 +107,13 @@ public class CreateComplianceDeclarationTests : IntegrationTestBase
 
         var response = await client.PostAsJsonAsync(
             Testing.Endpoints.Organisations.ComplianceDeclarations.Create(organisationId),
-            CreateComplianceDeclarationRequestFixture.ComplianceScheme(organisationId).Create(),
+            CreateComplianceDeclarationRequestFixture
+                .ComplianceScheme(organisationId)
+                .With(
+                    x => x.ObligationYear,
+                    CurrentObligationYearProvider.GetCurrentObligationYear(DateTimeOffset.UtcNow)
+                )
+                .Create(),
             TestContext.Current.CancellationToken
         );
 
@@ -140,8 +153,20 @@ public class CreateComplianceDeclarationTests : IntegrationTestBase
         );
         var client = CreateClient();
         var request = directProducer
-            ? CreateComplianceDeclarationRequestFixture.DirectProducer(organisationId).Create()
-            : CreateComplianceDeclarationRequestFixture.ComplianceScheme(organisationId).Create();
+            ? CreateComplianceDeclarationRequestFixture
+                .DirectProducer(organisationId)
+                .With(
+                    x => x.ObligationYear,
+                    CurrentObligationYearProvider.GetCurrentObligationYear(DateTimeOffset.UtcNow)
+                )
+                .Create()
+            : CreateComplianceDeclarationRequestFixture
+                .ComplianceScheme(organisationId)
+                .With(
+                    x => x.ObligationYear,
+                    CurrentObligationYearProvider.GetCurrentObligationYear(DateTimeOffset.UtcNow)
+                )
+                .Create();
 
         var response = await client.PostAsJsonAsync(
             Testing.Endpoints.Organisations.ComplianceDeclarations.Create(organisationId),
