@@ -176,11 +176,6 @@ jobs:
       contents: read
       id-token: write
     steps:
-      - name: Checkout waste-obligations
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-
       - name: Resolve journey-test branch
         id: journey-tests-ref
         shell: bash
@@ -201,12 +196,6 @@ jobs:
           ref: ${{ steps.journey-tests-ref.outputs.ref }}
           path: journey-tests-action
           persist-credentials: false
-
-      - name: Set journey obligation year
-        shell: bash
-        run: |
-          year=$(node --input-type=module -e "import { complianceYearOn } from './compose/journey-tests/helpers/journey-year.mjs'; process.stdout.write(String(complianceYearOn()))")
-          printf 'JOURNEY_YEAR=%s\nJOURNEY_TEST_OBLIGATION_YEAR=%s\n' "$year" "$year" >> "$GITHUB_ENV"
 
       - name: Run journey profiles
         uses: ./journey-tests-action/run-journey-tests
