@@ -194,10 +194,10 @@ public class OrganisationObligationHydrationService(
     {
         if (!preserveCurrentYearPacing)
         {
-            await requestPacer.ObserveWorkload(backfill.OrganisationIds.Length, cancellationToken);
+            await requestPacer.ObserveWorkload(backfill.Targets.Length, cancellationToken);
         }
 
-        if (backfill.OrganisationIds.Length == 0)
+        if (backfill.Targets.Length == 0)
         {
             return new OrganisationObligationHistoricalBackfillProgress { ProcessedCount = 0, RemainingCount = 0 };
         }

@@ -51,7 +51,7 @@ public static class UpdatePrns
         var result = await prnCommonBackendService.UpdatePrnStatuses(
             organisationId,
             request.User.EffectiveId,
-            request.EffectivePrnIds,
+            request.GetEffectivePrnIds(),
             request.Status.ToPrnCommonBackendStatus(),
             request.ObligationYear,
             new PrnStatusUpdateOptions(expectedStatus, PrnStatusConflict.Message),

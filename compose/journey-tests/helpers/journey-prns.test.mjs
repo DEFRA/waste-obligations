@@ -71,6 +71,19 @@ test("the rejected PDF fixtures use numbers that are not awaiting", () => {
   assert.ok(!awaitingNumbers.has(prns.rejectedProducerPrn.prnNumber));
 });
 
+test("the cancelled PDF fixtures are a PRN and a PERN that are not awaiting", () => {
+  const awaitingNumbers = new Set(
+    [...prns.producerPrns, ...prns.complianceAwaitingSearchItems].map((prn) => prn.prnNumber),
+  );
+
+  assert.equal(prns.cancelledProducerPrn.prnStatus, "CANCELLED");
+  assert.equal(prns.cancelledCompliancePrn.prnStatus, "CANCELLED");
+  assert.equal(prns.cancelledProducerPrn.isExport, false);
+  assert.equal(prns.cancelledCompliancePrn.isExport, true);
+  assert.ok(!awaitingNumbers.has(prns.cancelledProducerPrn.prnNumber));
+  assert.ok(!awaitingNumbers.has(prns.cancelledCompliancePrn.prnNumber));
+});
+
 test("accepted fixtures carry their accepted status", () => {
   assert.equal(prns.acceptedProducerPrn.prnStatus, "ACCEPTED");
   assert.equal(prns.acceptedCompliancePrn.prnStatus, "ACCEPTED");

@@ -27,8 +27,7 @@ public record UpdatePrnsRequest : IValidatableObject
     [JsonPropertyName("obligationYear")]
     public int? ObligationYear { get; init; }
 
-    [JsonIgnore]
-    internal IReadOnlyCollection<Guid> EffectivePrnIds =>
+    internal IReadOnlyCollection<Guid> GetEffectivePrnIds() =>
         [
             .. (PrnIds ?? throw new InvalidOperationException($"{nameof(PrnIds)} is only available after validation."))
                 .Select(Guid.Parse)
