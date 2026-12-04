@@ -13,6 +13,7 @@ import {
     acceptedPrn,
     acceptedProducerPrn,
     complianceAwaitingSearchItems,
+    producerExpiredPrns,
     producerPrns,
 } from "./journey-prns.mjs";
 import {
@@ -216,9 +217,14 @@ export const complianceJourneyObligations = (journeyPrnNumbers) =>
 
 // The searches once the journey's PRNs are accepted: the awaiting search
 // (every sort, and the journey's API read without one) leaves them out, and
-// the accepted search adds them.
+// the accepted search adds them. This state's search also answers the
+// obligations page's count for the journey year, so it leaves out the expired
+// note too, as the year's own search does.
 const producerAwaitingAfterAccept = searchPrns(
-    notIn(PRODUCER_JOURNEY_PRN_NUMBERS),
+    notIn([
+        ...PRODUCER_JOURNEY_PRN_NUMBERS,
+        ...producerExpiredPrns.map((prn) => prn.prnNumber),
+    ]),
 );
 const complianceAwaitingAfterAccept = complianceAwaitingSearchItems.filter(
     notIn(COMPLIANCE_JOURNEY_PRN_NUMBERS),

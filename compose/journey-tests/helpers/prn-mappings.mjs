@@ -19,9 +19,12 @@ import {
     acceptedProducerPrn,
     awaitingCompliancePern,
     complianceAwaitingPrns,
-    complianceAwaitingSearchItems,
+    complianceAwaitingSearchAll,
     complianceDecemberWastePrns,
+    complianceExpiredPrns,
     compliancePrn,
+    producerAwaitingSearchPrns,
+    producerExpiredPrns,
     producerPrns,
     cancelledCompliancePrn,
     cancelledProducerPrn,
@@ -82,7 +85,7 @@ export const defaultPrnSort = prnSorts["date-issued-desc"];
 
 export const searchPrns = (filter = () => true, sort = defaultPrnSort) => {
     // Break ties on issue date so repeated generation is deterministic.
-    const items = producerPrns
+    const items = producerAwaitingSearchPrns
         .filter(filter)
         .sort((a, b) => sort(a, b) || defaultPrnSort(a, b));
 
@@ -222,8 +225,8 @@ prnMappings.push(
         compliancePrnSearchMapping(
             [],
             {
-                items: complianceAwaitingSearchItems,
-                totalItems: complianceAwaitingSearchItems.length,
+                items: complianceAwaitingSearchAll,
+                totalItems: complianceAwaitingSearchAll.length,
             },
             PRN_MAPPING_10,
         ),
@@ -279,6 +282,15 @@ for (const prn of [...complianceAwaitingPrns.slice(1), ...complianceDecemberWast
         `journey-compliance-scheme-prn-${prn.prnNumber}.json`,
         singlePrnMapping(prn),
     ]);
+}
+
+// Single-PRN reads for the expired notes: the journey opens each one, and its
+// accept and reject steps read it again.
+for (const [prefix, prn] of [
+    ...producerExpiredPrns.map((note) => ["journey-producer-prn", note]),
+    ...complianceExpiredPrns.map((note) => ["journey-compliance-scheme-prn", note]),
+]) {
+    prnMappings.push([`${prefix}-${prn.prnNumber}.json`, singlePrnMapping(prn)]);
 }
 
 // The frontends no longer filter by year or page the list themselves: they pass
@@ -443,6 +455,6 @@ prnMappings.push(
     ...yearMappings({
         prefix: "journey-compliance-scheme-prns",
         searchMapping: compliancePrnSearchMapping,
-        items: complianceAwaitingSearchItems,
+        items: complianceAwaitingSearchAll,
     }),
 );
