@@ -16,6 +16,7 @@ public class WastePackagingService(HttpClient httpClient) : IWastePackagingServi
         if (source?.Items is null)
             throw new InvalidOperationException("Packaging API returned an unreadable full-year response");
 
+        // Undated source events cannot determine or explain an obligation.
         return source with
         {
             Items = source

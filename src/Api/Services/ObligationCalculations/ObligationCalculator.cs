@@ -24,8 +24,7 @@ public class ObligationCalculator(IOptions<ObligationCalculationOptions> options
         var producers = submission
             .Producers.Select(producer =>
             {
-                // Undated events cannot determine or explain a part-year obligation.
-                var events = (producer.Events ?? []).Where(x => x.Date.HasValue).ToArray();
+                var events = producer.Events ?? [];
                 var joined = events.Where(x => x.Action == EventAction.Joined && x.Code is 2 or 3).ToArray();
                 if (joined.Length > 1)
                 {
