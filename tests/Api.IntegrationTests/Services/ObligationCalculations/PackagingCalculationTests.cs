@@ -14,6 +14,8 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using MongoDB.Driver;
 using NSubstitute;
+using WireMock.RequestBuilders;
+using WireMock.ResponseBuilders;
 
 namespace Defra.WasteObligations.Api.IntegrationTests.Services.ObligationCalculations;
 
@@ -67,6 +69,47 @@ public class PackagingCalculationTests : IntegrationTestBase
         firstShared.ObligationTonnes.Should().Be(6);
         secondShared.InputKilograms.Should().Be(20_000);
         secondShared.ObligationTonnes.Should().Be(12);
+    }
+
+    [Theory]
+    [InlineData(2)]
+    [InlineData(3)]
+    public async Task Process_NullJoinDateFromPackagingResponse_SavesFullYearCalculation(int code)
+    {
+        WireMockContext
+            .Server.Given(Request.Create().UsingGet().WithPath("/packaging/2024/producer-material-totals-by-submitter"))
+            .RespondWith(
+                Response
+                    .Create()
+                    .WithStatusCode(200)
+                    .WithHeader("Content-Type", "application/json")
+                    .WithBody(
+                        $$"""
+                        {"items":[{"submitterOrganisationId":"{{SubmitterId}}","submitterType":"DirectRegistrant","producers":[{"producerOrganisationId":"{{SubmitterId}}","events":[{"code":{{code}},"action":"Joined","date":null}],"materials":[{"materialCode":"PL","kilograms":100000}]}]}]}
+                        """
+                    )
+            );
+        var source = new WastePackagingService(WireMockContext.HttpClient);
+        var received = await source.Read(2024, TestContext.Current.CancellationToken);
+        received
+            .Items.Should()
+            .ContainSingle()
+            .Which.Producers.Should()
+            .ContainSingle()
+            .Which.Events.Should()
+            .BeEmpty();
+        var instruction = ObligationCalculationInstructionFixture.Default().With(x => x.ObligationYear, 2025).Create();
+
+        await Processor(source).Process(instruction, TestContext.Current.CancellationToken);
+
+        var saved = await Read(SubmitterId, 2025);
+        saved.SubmitterOrganisationId.Should().Be(SubmitterId);
+        var producer = saved.Producers.Should().ContainSingle().Which;
+        producer.ProducerOrganisationId.Should().Be(SubmitterId);
+        producer.DaysObligated.Should().Be(365);
+        producer.Events.Should().BeEmpty();
+        producer.Materials.Should().ContainSingle().Which.ObligationTonnes.Should().Be(55);
+        _logger.Entries.Should().NotContain(x => x.Level == LogLevel.Error);
     }
 
     [Fact]

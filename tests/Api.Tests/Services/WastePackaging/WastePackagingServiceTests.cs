@@ -58,6 +58,33 @@ public class WastePackagingServiceTests(WireMockContext context) : WireMockTestB
     }
 
     [Theory]
+    [InlineData(2)]
+    [InlineData(3)]
+    public async Task Read_WhenJoinDateIsNull_ShouldReturnNoEvent(int code)
+    {
+        WireMock
+            .Given(Request.Create().UsingGet().WithPath(Path))
+            .RespondWith(
+                Response
+                    .Create()
+                    .WithStatusCode(200)
+                    .WithHeader("Content-Type", "application/json")
+                    .WithBody(
+                        $$"""
+                        {"items":[{"submitterOrganisationId":"11111111-1111-1111-1111-111111111111","submitterType":"DirectRegistrant","producers":[{"producerOrganisationId":"11111111-1111-1111-1111-111111111111","events":[{"code":{{code}},"action":"Joined","date":null}],"materials":[{"materialCode":"PL","kilograms":100000}]}]}]}
+                        """
+                    )
+            );
+        await using var services = Services();
+
+        var result = await services
+            .GetRequiredService<IWastePackagingService>()
+            .Read(2025, TestContext.Current.CancellationToken);
+
+        result.Items.Single().Producers.Single().Events.Should().BeEmpty();
+    }
+
+    [Theory]
     [InlineData("{}")]
     [InlineData("null")]
     [InlineData("{\"items\":null}")]

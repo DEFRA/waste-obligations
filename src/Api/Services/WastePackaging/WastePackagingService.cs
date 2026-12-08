@@ -16,6 +16,27 @@ public class WastePackagingService(HttpClient httpClient) : IWastePackagingServi
         if (source?.Items is null)
             throw new InvalidOperationException("Packaging API returned an unreadable full-year response");
 
-        return source;
+        return source with
+        {
+            Items = source
+                .Items.Select(submission =>
+                    submission is null || submission.Producers is null
+                        ? submission!
+                        : submission with
+                        {
+                            Producers = submission
+                                .Producers.Select(producer =>
+                                    producer is null || producer.Events is null
+                                        ? producer!
+                                        : producer with
+                                        {
+                                            Events = producer.Events.Where(x => x.Date.HasValue).ToArray(),
+                                        }
+                                )
+                                .ToArray(),
+                        }
+                )
+                .ToArray(),
+        };
     }
 }

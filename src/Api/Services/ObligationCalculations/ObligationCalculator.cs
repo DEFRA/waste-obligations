@@ -24,7 +24,8 @@ public class ObligationCalculator(IOptions<ObligationCalculationOptions> options
         var producers = submission
             .Producers.Select(producer =>
             {
-                var events = producer.Events ?? [];
+                // Undated events cannot determine or explain a part-year obligation.
+                var events = (producer.Events ?? []).Where(x => x.Date.HasValue).ToArray();
                 var joined = events.Where(x => x.Action == EventAction.Joined && x.Code is 2 or 3).ToArray();
                 if (joined.Length > 1)
                 {
@@ -34,12 +35,13 @@ public class ObligationCalculator(IOptions<ObligationCalculationOptions> options
                 var daysObligated = yearDays;
                 if (joined.Length == 1)
                 {
-                    if (joined[0].Date.Year != obligationYear)
+                    if (joined[0].Date!.Value.Year != obligationYear)
                     {
                         throw new ArgumentException("A qualifying join date must be in the obligation year");
                     }
 
-                    daysObligated = new DateOnly(obligationYear, 12, 31).DayNumber - joined[0].Date.DayNumber + 1;
+                    daysObligated =
+                        new DateOnly(obligationYear, 12, 31).DayNumber - joined[0].Date!.Value.DayNumber + 1;
                 }
 
                 // Azure calculates the decimal fraction before multiplying, including its precision effects.
@@ -55,7 +57,7 @@ public class ObligationCalculator(IOptions<ObligationCalculationOptions> options
                         {
                             Code = x.Code,
                             Action = x.Action,
-                            Date = x.Date,
+                            Date = x.Date!.Value,
                         })
                         .ToArray(),
                     Materials = producer
