@@ -172,6 +172,21 @@ public class PartYearObligationCalculatorTests(ApiWebApplicationFactory factory)
     }
 
     [Fact]
+    public void NullEvents_ShouldCalculateFullYearLikeEmptyEvents()
+    {
+        var producer = Producer("PL", 100);
+        var submission = Submission(producer);
+        var empty = Calculator().Calculate(submission, 2026).Producers.Single();
+        var withNull = Calculator()
+            .Calculate(submission with { Producers = [producer with { Events = null! }] }, 2026)
+            .Producers.Single();
+
+        withNull.DaysObligated.Should().Be(365);
+        withNull.Events.Should().BeEmpty();
+        withNull.Materials.Should().BeEquivalentTo(empty.Materials);
+    }
+
+    [Fact]
     public void DiscardedEventChanges_ShouldNotCreateNewVersion()
     {
         var producer = Producer("PL", 100) with

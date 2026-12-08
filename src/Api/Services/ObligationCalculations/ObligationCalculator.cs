@@ -24,7 +24,8 @@ public class ObligationCalculator(IOptions<ObligationCalculationOptions> options
         var producers = submission
             .Producers.Select(producer =>
             {
-                var joined = producer.Events.Where(x => x.Action == EventAction.Joined).ToArray();
+                var events = producer.Events ?? [];
+                var joined = events.Where(x => x.Action == EventAction.Joined).ToArray();
                 if (joined.Length > 1)
                 {
                     throw new ArgumentException("A producer cannot have multiple Joined events");
@@ -48,8 +49,8 @@ public class ObligationCalculator(IOptions<ObligationCalculationOptions> options
                 {
                     ProducerOrganisationId = producer.ProducerOrganisationId,
                     DaysObligated = daysObligated,
-                    Events = producer
-                        .Events.Where(x => x.Code is 2 or 3)
+                    Events = events
+                        .Where(x => x.Code is 2 or 3)
                         .Select(x => new ProducerObligationEvent
                         {
                             Code = x.Code,
