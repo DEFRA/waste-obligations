@@ -70,6 +70,25 @@ public class PackagingCalculationTests : IntegrationTestBase
     }
 
     [Fact]
+    public async Task Process_EmptyProviderEvents_SavesFullYearCalculation()
+    {
+        var submission = new ApprovedSubmission
+        {
+            SubmitterOrganisationId = SubmitterId,
+            SubmitterType = ObligationSubmitterType.DirectRegistrant,
+            Producers = [Producer(SubmitterId, 100_000) with { Events = [] }],
+        };
+        var instruction = ObligationCalculationInstructionFixture.Default().With(x => x.ObligationYear, 2025).Create();
+
+        await Processor(SourceForYear(2024, submission)).Process(instruction, TestContext.Current.CancellationToken);
+
+        var producer = (await Read(SubmitterId, 2025)).Producers.Should().ContainSingle().Which;
+        producer.DaysObligated.Should().Be(365);
+        producer.Events.Should().BeEmpty();
+        producer.Materials.Should().ContainSingle().Which.ObligationTonnes.Should().Be(55);
+    }
+
+    [Fact]
     public async Task Process_Code02DirectRegistrant_SavesProratedObligationAgainstSubmitterProducer()
     {
         var submission = new ApprovedSubmission
