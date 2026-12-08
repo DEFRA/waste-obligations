@@ -7,6 +7,7 @@ using Defra.WasteObligations.Api.Services.ObligationCalculations;
 using Defra.WasteObligations.Api.Services.WastePackaging;
 using Defra.WasteObligations.Api.Utils.Metrics;
 using Defra.WasteObligations.Testing;
+using Defra.WasteObligations.Testing.Extensions.WireMock;
 using Defra.WasteObligations.Testing.Fixtures.Entities;
 using Defra.WasteObligations.Testing.Fixtures.WastePackaging;
 using Microsoft.Extensions.Logging;
@@ -14,8 +15,6 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using MongoDB.Driver;
 using NSubstitute;
-using WireMock.RequestBuilders;
-using WireMock.ResponseBuilders;
 
 namespace Defra.WasteObligations.Api.IntegrationTests.Services.ObligationCalculations;
 
@@ -76,20 +75,37 @@ public class PackagingCalculationTests : IntegrationTestBase
     [InlineData(3)]
     public async Task Process_NullJoinDateFromPackagingResponse_SavesFullYearCalculation(int code)
     {
-        WireMockContext
-            .Server.Given(Request.Create().UsingGet().WithPath("/packaging/2024/producer-material-totals-by-submitter"))
-            .RespondWith(
-                Response
-                    .Create()
-                    .WithStatusCode(200)
-                    .WithHeader("Content-Type", "application/json")
-                    .WithBody(
-                        $$"""
-                        {"items":[{"submitterOrganisationId":"{{SubmitterId}}","submitterType":"DirectRegistrant","producers":[{"producerOrganisationId":"{{SubmitterId}}","events":[{"code":{{code}},"action":"Joined","date":null}],"materials":[{"materialCode":"PL","kilograms":100000}]}]}]}
-                        """
-                    )
-            );
-        var source = new WastePackagingService(WireMockContext.HttpClient);
+        await WireMockContext.WireMockAdminApi.StubWastePackagingRequest(
+            2024,
+            new PackagingResponse
+            {
+                Items =
+                [
+                    new ApprovedSubmission
+                    {
+                        SubmitterOrganisationId = SubmitterId,
+                        SubmitterType = ObligationSubmitterType.DirectRegistrant,
+                        Producers =
+                        [
+                            Producer(SubmitterId, 100_000) with
+                            {
+                                Events =
+                                [
+                                    new LeaverJoinerEvent
+                                    {
+                                        Code = code,
+                                        Action = EventAction.Joined,
+                                        Date = null,
+                                    },
+                                ],
+                            },
+                        ],
+                    },
+                ],
+            }
+        );
+        using var httpClient = new HttpClient { BaseAddress = new Uri("http://localhost:9090") };
+        var source = new WastePackagingService(httpClient);
         var received = await source.Read(2024, TestContext.Current.CancellationToken);
         received
             .Items.Should()
