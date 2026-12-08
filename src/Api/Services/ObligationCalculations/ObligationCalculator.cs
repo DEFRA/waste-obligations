@@ -27,7 +27,7 @@ public class ObligationCalculator(IOptions<ObligationCalculationOptions> options
                 var joined = producer.Events.Where(x => x.Action == EventAction.Joined).ToArray();
                 if (joined.Length > 1)
                 {
-                    throw new ArgumentException("A producer cannot have multiple Joined events", nameof(submission));
+                    throw new ArgumentException("A producer cannot have multiple Joined events");
                 }
 
                 var daysObligated = yearDays;
@@ -35,10 +35,7 @@ public class ObligationCalculator(IOptions<ObligationCalculationOptions> options
                 {
                     if (joined[0].Date.Year != obligationYear)
                     {
-                        throw new ArgumentException(
-                            "A qualifying join date must be in the obligation year",
-                            nameof(submission)
-                        );
+                        throw new ArgumentException("A qualifying join date must be in the obligation year");
                     }
 
                     daysObligated = new DateOnly(obligationYear, 12, 31).DayNumber - joined[0].Date.DayNumber + 1;
