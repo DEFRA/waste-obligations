@@ -293,6 +293,8 @@ public class JsonAnalyticsEventSerializerTests
                       "producers": [
                         {
                           "producerOrganisationId": "{{producerId}}",
+                          "daysObligated": 184,
+                          "events": [{ "code": 2, "action": "Joined", "date": "2026-07-01" }],
                           "materials": [
                             { "materialCode": "PL", "inputKilograms": 10000, "inputTonnes": 10, "obligationTonnes": 6 }
                           ]

@@ -12,61 +12,62 @@ public class PartYearObligationCalculatorTests(ApiWebApplicationFactory factory)
     : IClassFixture<ApiWebApplicationFactory>
 {
     [Theory]
-    [InlineData("PY-01", 2025, 182, "PL", 101, 28)]
-    [InlineData("PY-02", 2028, 183, "PL", 101, 31)]
-    [InlineData("PY-04", 2025, 183, "PL", 2, 2)]
+    [InlineData("PY-01", 2025, 182, "PL", 101, 28, null)]
+    [InlineData("PY-02", 2028, 183, "PL", 101, 31, null)]
+    [InlineData("PY-04", 2025, 183, "PL", 2, 2, null)]
     [InlineData("PY-05", 2025, 182, "GL", 101, 9, 29)]
     [InlineData("PY-06", 2028, 183, "GL", 101, 9, 32)]
-    [InlineData("PY-07-plastic", 2026, 365, "PL", 101, 58)]
+    [InlineData("PY-07-plastic", 2026, 365, "PL", 101, 58, null)]
     [InlineData("PY-07-glass", 2026, 365, "GL", 101, 18, 59)]
-    [InlineData("PY-08-plastic", 2026, 1, "PL", 101, 1)]
-    [InlineData("PY-08-wood", 2026, 1, "WD", 3, 1)]
+    [InlineData("PY-08-plastic", 2026, 1, "PL", 101, 1, null)]
+    [InlineData("PY-08-wood", 2026, 1, "WD", 3, 1, null)]
     [InlineData("PY-08g", 2026, 1, "GL", 101, 1, 1)]
     [InlineData("PY-09", 2025, 1, "GL", 101, 1, 1)]
-    [InlineData("LY-01", 2028, 365, "PL", 1000, 609)]
-    [InlineData("LY-02", 2028, 307, "PL", 1000, 512)]
+    [InlineData("LY-01", 2028, 365, "PL", 1000, 609, null)]
+    [InlineData("LY-02", 2028, 307, "PL", 1000, 512, null)]
     [InlineData("LY-02g", 2028, 307, "GL", 1000, 148, 524)]
-    [InlineData("PY-11", 2025, 243, "PL", 663, 244)]
-    [InlineData("PY-12", 2025, 201, "PL", 663, 202)]
-    [InlineData("PY-13", 2026, 5, "PL", 128, 2)]
+    [InlineData("PY-11", 2025, 243, "PL", 663, 244, null)]
+    [InlineData("PY-12", 2025, 201, "PL", 663, 202, null)]
+    [InlineData("PY-13", 2026, 5, "PL", 128, 2, null)]
     [InlineData("PY-14", 2026, 5, "GL", 125, 1, 2)]
-    [InlineData("PY-15", 2028, 61, "PL", 9, 2)]
-    [InlineData("PY-16", 2025, 245, "PL", 663, 245)]
+    [InlineData("PY-15", 2028, 61, "PL", 9, 2, null)]
+    [InlineData("PY-16", 2025, 245, "PL", 663, 245, null)]
     [InlineData("PY-17", 2026, 183, "GL", 110, 11, 33)]
-    [InlineData("PY-18-paper", 2026, 183, "PC", 110, 43)]
-    [InlineData("PY-18-fibre", 2026, 183, "FC", 210, 82)]
-    [InlineData("Attachment-aluminium", 2025, 183, "AL", 35, 12)]
-    [InlineData("Attachment-steel", 2025, 183, "ST", 14, 7)]
-    [InlineData("Attachment-plastic", 2025, 183, "PL", 100, 28)]
+    [InlineData("PY-18-paper", 2026, 183, "PC", 110, 43, null)]
+    [InlineData("PY-18-fibre", 2026, 183, "FC", 210, 82, null)]
+    [InlineData("Attachment-aluminium", 2025, 183, "AL", 35, 12, null)]
+    [InlineData("Attachment-steel", 2025, 183, "ST", 14, 7, null)]
+    [InlineData("Attachment-plastic", 2025, 183, "PL", 100, 28, null)]
     [InlineData("Attachment-glass-100", 2025, 183, "GL", 100, 10, 29)]
     [InlineData("Attachment-glass-10", 2025, 183, "GL", 10, 2, 4)]
     [InlineData("E2E-01-glass", 2025, 245, "GL", 31557, 3919, 11757)]
     [InlineData("E2E-02-glass", 2025, 243, "GL", 70, 9, 26)]
     [InlineData("E2E-03-glass", 2025, 245, "GL", 33784, 4196, 12587)]
     [InlineData("E2E-04-glass", 2025, 201, "GL", 23557, 2400, 7201)]
-    [InlineData("E2E-01-AL", 2025, 245, "AL", 377, 155)]
-    [InlineData("E2E-01-FC", 2025, 245, "FC", 1156, 582)]
-    [InlineData("E2E-01-PC", 2025, 245, "PC", 2052, 1034)]
-    [InlineData("E2E-01-PL", 2025, 245, "PL", 901, 333)]
-    [InlineData("E2E-01-WD", 2025, 245, "WD", 883, 268)]
-    [InlineData("E2E-02-PL", 2025, 243, "PL", 70, 26)]
-    [InlineData("E2E-03-AL", 2025, 245, "AL", 8197, 3357)]
-    [InlineData("E2E-03-PC", 2025, 245, "PC", 26667, 13426)]
-    [InlineData("E2E-03-PL", 2025, 245, "PL", 45455, 16782)]
-    [InlineData("E2E-03-ST", 2025, 245, "ST", 37500, 20137)]
-    [InlineData("E2E-03-WD", 2025, 245, "WD", 26667, 8056)]
-    [InlineData("E2E-04-AL", 2025, 201, "AL", 0, 0)]
-    [InlineData("E2E-04-FC", 2025, 201, "FC", 16, 7)]
-    [InlineData("E2E-04-PC", 2025, 201, "PC", 1870, 773)]
-    [InlineData("E2E-04-PL", 2025, 201, "PL", 901, 274)]
-    [InlineData("E2E-04-WD", 2025, 201, "WD", 3, 2)]
+    [InlineData("E2E-01-AL", 2025, 245, "AL", 377, 155, null)]
+    [InlineData("E2E-01-FC", 2025, 245, "FC", 1156, 582, null)]
+    [InlineData("E2E-01-PC", 2025, 245, "PC", 2052, 1034, null)]
+    [InlineData("E2E-01-PL", 2025, 245, "PL", 901, 333, null)]
+    [InlineData("E2E-01-WD", 2025, 245, "WD", 883, 268, null)]
+    [InlineData("E2E-02-PL", 2025, 243, "PL", 70, 26, null)]
+    [InlineData("E2E-03-AL", 2025, 245, "AL", 8197, 3357, null)]
+    [InlineData("E2E-03-PC", 2025, 245, "PC", 26667, 13426, null)]
+    [InlineData("E2E-03-PL", 2025, 245, "PL", 45455, 16782, null)]
+    [InlineData("E2E-03-ST", 2025, 245, "ST", 37500, 20137, null)]
+    [InlineData("E2E-03-WD", 2025, 245, "WD", 26667, 8056, null)]
+    [InlineData("E2E-04-AL", 2025, 201, "AL", 0, 0, null)]
+    [InlineData("E2E-04-FC", 2025, 201, "FC", 16, 7, null)]
+    [InlineData("E2E-04-PC", 2025, 201, "PC", 1870, 773, null)]
+    [InlineData("E2E-04-PL", 2025, 201, "PL", 901, 274, null)]
+    [InlineData("E2E-04-WD", 2025, 201, "WD", 3, 2, null)]
     public void Joiner_ShouldMatchApprovedExamples(
         string example,
         int year,
         int days,
         string material,
-        long tonnes,
-        params long[] expected
+        int tonnes,
+        int expected,
+        int? expectedRemelt
     )
     {
         var producer = Producer(material, tonnes) with
@@ -84,7 +85,8 @@ public class PartYearObligationCalculatorTests(ApiWebApplicationFactory factory)
         var result = Calculator().Calculate(Submission(producer), year).Producers.Single();
 
         result.DaysObligated.Should().Be(days, example);
-        result.Materials.Select(x => x.ObligationTonnes).Should().Equal(expected, example);
+        var expectedTonnes = expectedRemelt is null ? new long[] { expected } : [expected, expectedRemelt.Value];
+        result.Materials.Select(x => x.ObligationTonnes).Should().Equal(expectedTonnes, example);
         result.Events.Single().Date.Should().Be(producer.Events.Single().Date);
     }
 
