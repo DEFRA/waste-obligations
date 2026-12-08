@@ -172,6 +172,40 @@ public class PartYearObligationCalculatorTests(ApiWebApplicationFactory factory)
     }
 
     [Fact]
+    public void MultipleUnrelatedJoins_ShouldCalculateFullYear()
+    {
+        var producer = Producer("PL", 100) with
+        {
+            Events =
+            [
+                new()
+                {
+                    Code = 1,
+                    Action = EventAction.Joined,
+                    Date = new DateOnly(2026, 1, 1),
+                },
+                new()
+                {
+                    Code = 13,
+                    Action = EventAction.Left,
+                    Date = new DateOnly(2026, 3, 1),
+                },
+                new()
+                {
+                    Code = 1,
+                    Action = EventAction.Joined,
+                    Date = new DateOnly(2026, 4, 1),
+                },
+            ],
+        };
+        var result = Calculator().Calculate(Submission(producer), 2026).Producers.Single();
+
+        result.DaysObligated.Should().Be(365);
+        result.Events.Should().BeEmpty();
+        result.Materials.Single().ObligationTonnes.Should().Be(57);
+    }
+
+    [Fact]
     public void NullEvents_ShouldCalculateFullYearLikeEmptyEvents()
     {
         var producer = Producer("PL", 100);
