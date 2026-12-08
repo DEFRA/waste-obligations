@@ -20,11 +20,50 @@ public class ObligationCalculator(IOptions<ObligationCalculationOptions> options
             );
         }
 
+        var yearDays = DateTime.IsLeapYear(obligationYear) ? 366 : 365;
         var producers = submission
-            .Producers.Select(producer => new ProducerObligationCalculation
+            .Producers.Select(producer =>
             {
-                ProducerOrganisationId = producer.ProducerOrganisationId,
-                Materials = producer.Materials.SelectMany(material => CalculateMaterial(material, targets)).ToArray(),
+                var joined = producer.Events.Where(x => x.Action == EventAction.Joined).ToArray();
+                if (joined.Length > 1)
+                {
+                    throw new ArgumentException("A producer cannot have multiple Joined events", nameof(submission));
+                }
+
+                var daysObligated = yearDays;
+                if (joined.Length == 1 && joined[0].Code is 2 or 3)
+                {
+                    if (joined[0].Date.Year != obligationYear)
+                    {
+                        throw new ArgumentException(
+                            "A qualifying join date must be in the obligation year",
+                            nameof(submission)
+                        );
+                    }
+
+                    daysObligated = new DateOnly(obligationYear, 12, 31).DayNumber - joined[0].Date.DayNumber + 1;
+                }
+
+                // Azure calculates the decimal fraction before multiplying, including its precision effects.
+                var fraction = (decimal)daysObligated / yearDays;
+
+                return new ProducerObligationCalculation
+                {
+                    ProducerOrganisationId = producer.ProducerOrganisationId,
+                    DaysObligated = daysObligated,
+                    Events = producer
+                        .Events.Where(x => x.Code is 2 or 3)
+                        .Select(x => new ProducerObligationEvent
+                        {
+                            Code = x.Code,
+                            Action = x.Action,
+                            Date = x.Date,
+                        })
+                        .ToArray(),
+                    Materials = producer
+                        .Materials.SelectMany(material => CalculateMaterial(material, targets, fraction))
+                        .ToArray(),
+                };
             })
             .ToArray();
 
@@ -40,7 +79,8 @@ public class ObligationCalculator(IOptions<ObligationCalculationOptions> options
 
     private static IEnumerable<MaterialObligationCalculation> CalculateMaterial(
         MaterialWeight material,
-        Dictionary<string, double> targets
+        Dictionary<string, double> targets,
+        decimal fraction
     )
     {
         var tonnes = (long)decimal.Round(material.Kilograms / 1000m, 0, MidpointRounding.AwayFromZero);
@@ -57,14 +97,14 @@ public class ObligationCalculator(IOptions<ObligationCalculationOptions> options
                     MaterialCode = ObligationMaterials.Glass,
                     InputKilograms = material.Kilograms,
                     InputTonnes = tonnes,
-                    ObligationTonnes = total - remelt,
+                    ObligationTonnes = (long)decimal.Ceiling((total - remelt) * fraction),
                 },
                 new()
                 {
                     MaterialCode = ObligationMaterials.GlassRemelt,
                     InputKilograms = material.Kilograms,
                     InputTonnes = tonnes,
-                    ObligationTonnes = remelt,
+                    ObligationTonnes = (long)decimal.Ceiling(remelt * fraction),
                 },
             ];
         }
@@ -76,7 +116,7 @@ public class ObligationCalculator(IOptions<ObligationCalculationOptions> options
                 MaterialCode = material.MaterialCode,
                 InputKilograms = material.Kilograms,
                 InputTonnes = tonnes,
-                ObligationTonnes = total,
+                ObligationTonnes = (long)decimal.Ceiling(total * fraction),
             },
         ];
     }

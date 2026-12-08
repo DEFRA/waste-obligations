@@ -59,7 +59,9 @@
       "additionalProperties": false,
       "required": [
         "producerOrganisationId",
-        "materials"
+        "materials",
+        "daysObligated",
+        "events"
       ],
       "properties": {
         "producerOrganisationId": {
@@ -70,6 +72,17 @@
           "type": "array",
           "items": {
             "$ref": "#/$defs/material"
+          }
+        },
+        "daysObligated": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 366
+        },
+        "events": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/event"
           }
         }
       }
@@ -108,6 +121,35 @@
         "obligationTonnes": {
           "type": "integer",
           "minimum": 0
+        }
+      }
+    },
+    "event": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "code",
+        "action",
+        "date"
+      ],
+      "properties": {
+        "code": {
+          "type": "integer",
+          "enum": [
+            2,
+            3
+          ]
+        },
+        "action": {
+          "type": "string",
+          "enum": [
+            "Joined",
+            "Left"
+          ]
+        },
+        "date": {
+          "type": "string",
+          "format": "date"
         }
       }
     }

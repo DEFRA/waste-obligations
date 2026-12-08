@@ -84,7 +84,7 @@ public class ObligationCalculatorTests(ApiWebApplicationFactory factory) : IClas
     }
 
     [Fact]
-    public void Scheme_ShouldPreserveHierarchyAndOneUtcTimestampIgnoringJoinerLeaverEvents()
+    public void Scheme_ShouldPreserveHierarchyAndOneUtcTimestampWithUnrelatedJoinerEvents()
     {
         var timestamp = new DateTimeOffset(2026, 5, 4, 12, 30, 0, TimeSpan.Zero).AddTicks(12345);
         var otherProducerId = Guid.Parse("22222222-2222-2222-2222-222222222222");

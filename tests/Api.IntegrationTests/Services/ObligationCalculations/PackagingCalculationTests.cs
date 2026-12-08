@@ -313,8 +313,10 @@ public class PackagingCalculationTests : IntegrationTestBase
         (await Read(laterId)).ObligationYear.Should().Be(2026);
     }
 
-    [Fact]
-    public async Task Process_WhenCalculationFails_ShouldPreservePreviousAndContinue()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Process_WhenCalculationFails_ShouldPreservePreviousAndContinue(bool multipleJoins)
     {
         await Processor(
                 Source(ApprovedSubmissionFixture.Default().With(x => x.SubmitterOrganisationId, SubmitterId).Create())
@@ -333,8 +335,32 @@ public class PackagingCalculationTests : IntegrationTestBase
                     ProducerPackagingFixture
                         .Default()
                         .With(
-                            x => x.Materials,
-                            [MaterialWeightFixture.Default().With(x => x.MaterialCode, "INVALID").Create()]
+                            x => x.Events,
+                            multipleJoins
+                                ?
+                                [
+                                    new LeaverJoinerEvent
+                                    {
+                                        Code = 2,
+                                        Action = EventAction.Joined,
+                                        Date = new DateOnly(2026, 7, 1),
+                                    },
+                                    new LeaverJoinerEvent
+                                    {
+                                        Code = 99,
+                                        Action = EventAction.Joined,
+                                        Date = new DateOnly(2026, 8, 1),
+                                    },
+                                ]
+                                :
+                                [
+                                    new LeaverJoinerEvent
+                                    {
+                                        Code = 2,
+                                        Action = EventAction.Joined,
+                                        Date = new DateOnly(2025, 11, 12),
+                                    },
+                                ]
                         )
                         .Create(),
                 ]

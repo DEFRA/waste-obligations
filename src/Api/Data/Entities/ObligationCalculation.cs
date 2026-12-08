@@ -36,6 +36,11 @@ public record ObligationCalculation
             .Zip(current.Producers.OrderBy(x => x.ProducerOrganisationId))
             .All(pair =>
                 pair.First.ProducerOrganisationId == pair.Second.ProducerOrganisationId
+                && pair.First.DaysObligated == pair.Second.DaysObligated
+                && pair.First.Events.OrderBy(x => x.Code)
+                    .ThenBy(x => x.Action)
+                    .ThenBy(x => x.Date)
+                    .SequenceEqual(pair.Second.Events.OrderBy(x => x.Code).ThenBy(x => x.Action).ThenBy(x => x.Date))
                 && pair.First.Materials.Count == pair.Second.Materials.Count
                 && pair.First.Materials.OrderBy(x => x.MaterialCode, StringComparer.Ordinal)
                     .SequenceEqual(pair.Second.Materials.OrderBy(x => x.MaterialCode, StringComparer.Ordinal))
