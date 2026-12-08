@@ -15,7 +15,7 @@ services:
         condition: service_completed_successfully
 
   waste-obligations-floci-init:
-    image: amazon/aws-cli:2.39.6@sha256:eccdb3ec77e159d43ca6a750a70738c546883138be7f094498294a1477ec7e42
+    image: amazon/aws-cli:2.43.3@sha256:60216609894490414bd7b7e59738bd5fccbc885d131dd2d862c704766307c25d
     entrypoint: ["/bin/sh", "/compose/init-floci.sh"]
     depends_on:
       floci:
