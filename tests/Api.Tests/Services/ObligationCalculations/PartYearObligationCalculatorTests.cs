@@ -279,8 +279,44 @@ public class PartYearObligationCalculatorTests(ApiWebApplicationFactory factory)
     [Theory]
     [InlineData(2)]
     [InlineData(3)]
-    [InlineData(1)]
-    public void MultipleJoinedEvents_ShouldThrowBeforeDiscardingUnrelatedCodes(int secondCode)
+    public void QualifyingJoinWithUnrelatedJoins_ShouldProrate(int code)
+    {
+        var producer = Producer("PL", 100) with
+        {
+            Events =
+            [
+                new()
+                {
+                    Code = 1,
+                    Action = EventAction.Joined,
+                    Date = new DateOnly(2026, 1, 1),
+                },
+                new()
+                {
+                    Code = code,
+                    Action = EventAction.Joined,
+                    Date = new DateOnly(2026, 7, 1),
+                },
+                new()
+                {
+                    Code = 1,
+                    Action = EventAction.Joined,
+                    Date = new DateOnly(2026, 8, 1),
+                },
+            ],
+        };
+
+        var result = Calculator().Calculate(Submission(producer), 2026).Producers.Single();
+
+        result.DaysObligated.Should().Be(184);
+        result.Materials.Single().ObligationTonnes.Should().Be(29);
+        result.Events.Should().ContainSingle().Which.Code.Should().Be(code);
+    }
+
+    [Theory]
+    [InlineData(2)]
+    [InlineData(3)]
+    public void MultipleQualifyingJoinedEvents_ShouldThrow(int secondCode)
     {
         var joined = new LeaverJoinerEvent
         {

@@ -483,7 +483,7 @@ public class PackagingCalculationTests : IntegrationTestBase
                                     },
                                     new LeaverJoinerEvent
                                     {
-                                        Code = 99,
+                                        Code = 3,
                                         Action = EventAction.Joined,
                                         Date = new DateOnly(2026, 8, 1),
                                     },

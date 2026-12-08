@@ -25,14 +25,14 @@ public class ObligationCalculator(IOptions<ObligationCalculationOptions> options
             .Producers.Select(producer =>
             {
                 var events = producer.Events ?? [];
-                var joined = events.Where(x => x.Action == EventAction.Joined).ToArray();
-                if (joined.Length > 1 && joined.Any(x => x.Code is 2 or 3))
+                var joined = events.Where(x => x.Action == EventAction.Joined && x.Code is 2 or 3).ToArray();
+                if (joined.Length > 1)
                 {
                     throw new ArgumentException("A producer cannot have multiple Joined events");
                 }
 
                 var daysObligated = yearDays;
-                if (joined.Length == 1 && joined[0].Code is 2 or 3)
+                if (joined.Length == 1)
                 {
                     if (joined[0].Date.Year != obligationYear)
                     {
