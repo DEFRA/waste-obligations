@@ -171,6 +171,38 @@ public class PartYearObligationCalculatorTests(ApiWebApplicationFactory factory)
         result.Producers[1].Events.Should().ContainSingle().Which.Should().BeEquivalentTo(leaver);
     }
 
+    [Fact]
+    public void DiscardedEventChanges_ShouldNotCreateNewVersion()
+    {
+        var producer = Producer("PL", 100) with
+        {
+            Events =
+            [
+                new()
+                {
+                    Code = 2,
+                    Action = EventAction.Left,
+                    Date = new DateOnly(2026, 3, 1),
+                },
+                new()
+                {
+                    Code = 1,
+                    Action = EventAction.Joined,
+                    Date = new DateOnly(2026, 4, 1),
+                },
+            ],
+        };
+        var submission = Submission(producer);
+        var current = Calculator().Calculate(submission, 2026);
+        var changed = producer with
+        {
+            Events = [producer.Events[0], producer.Events[1] with { Code = 4, Date = new DateOnly(2026, 5, 1) }],
+        };
+        var incoming = Calculator().Calculate(submission with { Producers = [changed] }, 2026);
+
+        incoming.RequiresNewVersion(current).Should().BeFalse();
+    }
+
     [Theory]
     [InlineData(2025, 12, 31)]
     [InlineData(2027, 1, 1)]
