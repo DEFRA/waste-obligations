@@ -60,7 +60,7 @@ public class WastePackagingServiceTests(WireMockContext context) : WireMockTestB
     [Theory]
     [InlineData(2)]
     [InlineData(3)]
-    public async Task Read_WhenJoinDateIsNull_ShouldReturnNoEvent(int code)
+    public async Task Read_WhenJoinDateIsNull_ShouldPreserveEvent(int code)
     {
         WireMock
             .Given(Request.Create().UsingGet().WithPath(Path))
@@ -81,7 +81,10 @@ public class WastePackagingServiceTests(WireMockContext context) : WireMockTestB
             .GetRequiredService<IWastePackagingService>()
             .Read(2025, TestContext.Current.CancellationToken);
 
-        result.Items.Single().Producers.Single().Events.Should().BeEmpty();
+        var item = result.Items.Single().Producers.Single().Events.Should().ContainSingle().Which;
+        item.Code.Should().Be(code);
+        item.Action.Should().Be(EventAction.Joined);
+        item.Date.Should().BeNull();
     }
 
     [Theory]

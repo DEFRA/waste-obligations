@@ -205,6 +205,32 @@ public class PartYearObligationCalculatorTests(ApiWebApplicationFactory factory)
         result.Materials.Single().ObligationTonnes.Should().Be(57);
     }
 
+    [Theory]
+    [InlineData(false, 365, 57)]
+    [InlineData(true, 184, 29)]
+    public void UndatedJoin_ShouldBeIgnored(bool includeDatedJoin, int days, long tonnes)
+    {
+        var undated = new LeaverJoinerEvent
+        {
+            Code = 2,
+            Action = EventAction.Joined,
+            Date = null,
+        };
+        var dated = new LeaverJoinerEvent
+        {
+            Code = 3,
+            Action = EventAction.Joined,
+            Date = new DateOnly(2026, 7, 1),
+        };
+        var producer = Producer("PL", 100) with { Events = includeDatedJoin ? [undated, dated] : [undated] };
+
+        var result = Calculator().Calculate(Submission(producer), 2026).Producers.Single();
+
+        result.DaysObligated.Should().Be(days);
+        result.Materials.Single().ObligationTonnes.Should().Be(tonnes);
+        result.Events.Should().HaveCount(includeDatedJoin ? 1 : 0);
+    }
+
     [Fact]
     public void NullEvents_ShouldCalculateFullYearLikeEmptyEvents()
     {

@@ -113,7 +113,9 @@ public class PackagingCalculationTests : IntegrationTestBase
             .Which.Producers.Should()
             .ContainSingle()
             .Which.Events.Should()
-            .BeEmpty();
+            .ContainSingle()
+            .Which.Date.Should()
+            .BeNull();
         var instruction = ObligationCalculationInstructionFixture.Default().With(x => x.ObligationYear, 2025).Create();
 
         await Processor(source).Process(instruction, TestContext.Current.CancellationToken);

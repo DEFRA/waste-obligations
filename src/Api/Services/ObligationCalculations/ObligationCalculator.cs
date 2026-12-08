@@ -22,48 +22,7 @@ public class ObligationCalculator(IOptions<ObligationCalculationOptions> options
 
         var yearDays = DateTime.IsLeapYear(obligationYear) ? 366 : 365;
         var producers = submission
-            .Producers.Select(producer =>
-            {
-                var events = producer.Events ?? [];
-                var joined = events.Where(x => x.Action == EventAction.Joined && x.Code is 2 or 3).ToArray();
-                if (joined.Length > 1)
-                {
-                    throw new ArgumentException("A producer cannot have multiple Joined events");
-                }
-
-                var daysObligated = yearDays;
-                if (joined.Length == 1)
-                {
-                    if (joined[0].Date!.Value.Year != obligationYear)
-                    {
-                        throw new ArgumentException("A qualifying join date must be in the obligation year");
-                    }
-
-                    daysObligated =
-                        new DateOnly(obligationYear, 12, 31).DayNumber - joined[0].Date!.Value.DayNumber + 1;
-                }
-
-                // Azure calculates the decimal fraction before multiplying, including its precision effects.
-                var fraction = (decimal)daysObligated / yearDays;
-
-                return new ProducerObligationCalculation
-                {
-                    ProducerOrganisationId = producer.ProducerOrganisationId,
-                    DaysObligated = daysObligated,
-                    Events = events
-                        .Where(x => x.Code is 2 or 3)
-                        .Select(x => new ProducerObligationEvent
-                        {
-                            Code = x.Code,
-                            Action = x.Action,
-                            Date = x.Date!.Value,
-                        })
-                        .ToArray(),
-                    Materials = producer
-                        .Materials.SelectMany(material => CalculateMaterial(material, targets, fraction))
-                        .ToArray(),
-                };
-            })
+            .Producers.Select(producer => CalculateProducer(producer, obligationYear, yearDays, targets))
             .ToArray();
 
         return new ObligationCalculation
@@ -74,6 +33,64 @@ public class ObligationCalculator(IOptions<ObligationCalculationOptions> options
             CalculatedOn = timeProvider.GetUtcNowWithoutMicroseconds(),
             Producers = producers,
         };
+    }
+
+    private static ProducerObligationCalculation CalculateProducer(
+        ProducerPackaging producer,
+        int obligationYear,
+        int yearDays,
+        Dictionary<string, double> targets
+    )
+    {
+        var retained = new List<ProducerObligationEvent>();
+        foreach (var item in producer.Events ?? [])
+        {
+            if (
+                item.Date is DateOnly date
+                && item.Code is JoinerCodes.IndependentlyRegistered or JoinerCodes.GroupRegistration
+            )
+            {
+                retained.Add(
+                    new ProducerObligationEvent
+                    {
+                        Code = item.Code,
+                        Action = item.Action,
+                        Date = date,
+                    }
+                );
+            }
+        }
+
+        var joined = retained.Where(x => x.Action == EventAction.Joined).ToArray();
+        if (joined.Length > 1)
+            throw new ArgumentException("A producer cannot have multiple Joined events");
+
+        var daysObligated = yearDays;
+        if (joined.Length == 1)
+        {
+            var date = joined[0].Date;
+            if (date.Year != obligationYear)
+                throw new ArgumentException("A qualifying join date must be in the obligation year");
+            daysObligated = new DateOnly(obligationYear, 12, 31).DayNumber - date.DayNumber + 1;
+        }
+
+        // Azure calculates the decimal fraction before multiplying, including its precision effects.
+        var fraction = (decimal)daysObligated / yearDays;
+        return new ProducerObligationCalculation
+        {
+            ProducerOrganisationId = producer.ProducerOrganisationId,
+            DaysObligated = daysObligated,
+            Events = retained,
+            Materials = producer
+                .Materials.SelectMany(material => CalculateMaterial(material, targets, fraction))
+                .ToArray(),
+        };
+    }
+
+    private static class JoinerCodes
+    {
+        public const int IndependentlyRegistered = 2;
+        public const int GroupRegistration = 3;
     }
 
     private static IEnumerable<MaterialObligationCalculation> CalculateMaterial(
