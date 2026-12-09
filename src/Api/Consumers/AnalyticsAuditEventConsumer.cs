@@ -6,6 +6,7 @@ using Amazon.SQS;
 using Amazon.SQS.Model;
 using Defra.WasteObligations.Api.Services.ObligationCalculations;
 using Defra.WasteObligations.Api.Services.PrnCommonBackend;
+using Defra.WasteObligations.Api.Utils.Metrics;
 using Defra.WasteObligations.AuditEvents.Analytics;
 using Defra.WasteObligations.AuditEvents.Logging;
 using Microsoft.Extensions.Options;
@@ -15,6 +16,7 @@ namespace Defra.WasteObligations.Api.Consumers;
 public class AnalyticsAuditEventConsumer(
     IAmazonSQS sqsClient,
     IBackgroundObligationCalculationSource obligationCalculationSource,
+    IObligationComparisonMetrics comparisonMetrics,
     IOptions<AnalyticsAuditEventConsumerOptions> options,
     ILogger<AnalyticsAuditEventConsumer> logger
 ) : BackgroundService
@@ -101,38 +103,55 @@ public class AnalyticsAuditEventConsumer(
             analyticsEvent.After.Deserialize<ObligationCalculationPayload>(s_jsonOptions)
             ?? throw new JsonException("Obligation calculation is null.");
         if (calculation.SubmitterOrganisationId == Guid.Empty)
-        {
             throw new JsonException("Obligation calculation submitter organisation ID is empty.");
-        }
 
-        using var correlationScope = CorrelationContext.Begin(logger, analyticsEvent.CorrelationId);
-        var legacyCalculations = await obligationCalculationSource.ReadObligationCalculations(
-            calculation.SubmitterOrganisationId,
-            calculation.ObligationYear,
-            cancellationToken
-        );
-        var comparisons = ObligationComparison.Compare(calculation, legacyCalculations);
-        foreach (var comparison in comparisons.Where(x => x.CurrentTonnes != x.LegacyTonnes))
+        var hasRetainedEvents = calculation.Producers.Any(x => x.Events.Count > 0);
+        var submitterType = calculation.SubmitterType;
+        try
         {
-            logger.LogInformation(
-                "Obligation calculation difference for submitter {SubmitterId}, year {ObligationYear}, version {CalculationVersion}, material {MaterialCode}: CDP {CurrentTonnes}, Azure {LegacyTonnes}",
+            using var correlationScope = CorrelationContext.Begin(logger, analyticsEvent.CorrelationId);
+            var legacyCalculations = await obligationCalculationSource.ReadObligationCalculations(
                 calculation.SubmitterOrganisationId,
                 calculation.ObligationYear,
-                calculation.Version,
-                comparison.MaterialCode,
-                comparison.CurrentTonnes,
-                comparison.LegacyTonnes
+                cancellationToken
             );
-        }
+            var comparisons = ObligationComparison.Compare(calculation, legacyCalculations);
+            foreach (var comparison in comparisons.Where(x => x.CurrentTonnes != x.LegacyTonnes))
+            {
+                logger.LogInformation(
+                    "Obligation calculation difference for submitter {SubmitterId}, year {ObligationYear}, version {CalculationVersion}, material {MaterialCode}: CDP {CurrentTonnes}, Azure {LegacyTonnes}",
+                    calculation.SubmitterOrganisationId,
+                    calculation.ObligationYear,
+                    calculation.Version,
+                    comparison.MaterialCode,
+                    comparison.CurrentTonnes,
+                    comparison.LegacyTonnes
+                );
+            }
 
-        if (comparisons.Count == 0 || comparisons.Any(x => x.CurrentTonnes is null || x.LegacyTonnes is null))
+            var incomplete =
+                comparisons.Count == 0 || comparisons.Any(x => x.CurrentTonnes is null || x.LegacyTonnes is null);
+            if (incomplete)
+            {
+                logger.LogInformation(
+                    "Obligation calculation comparison incomplete for submitter {SubmitterId}, year {ObligationYear}, version {CalculationVersion}",
+                    calculation.SubmitterOrganisationId,
+                    calculation.ObligationYear,
+                    calculation.Version
+                );
+            }
+
+            var outcome = comparisons.Any(x => x.CurrentTonnes != x.LegacyTonnes)
+                ? ObligationComparisonOutcome.Different
+                : ObligationComparisonOutcome.Matching;
+            if (incomplete)
+                outcome = ObligationComparisonOutcome.Incomplete;
+            comparisonMetrics.Record(outcome, hasRetainedEvents, submitterType);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
         {
-            logger.LogInformation(
-                "Obligation calculation comparison incomplete for submitter {SubmitterId}, year {ObligationYear}, version {CalculationVersion}",
-                calculation.SubmitterOrganisationId,
-                calculation.ObligationYear,
-                calculation.Version
-            );
+            comparisonMetrics.Record(ObligationComparisonOutcome.Incomplete, hasRetainedEvents, submitterType);
+            throw;
         }
     }
 
