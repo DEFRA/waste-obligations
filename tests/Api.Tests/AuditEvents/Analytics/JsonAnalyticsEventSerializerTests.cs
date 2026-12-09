@@ -4,6 +4,7 @@ using AutoFixture;
 using AwesomeAssertions;
 using Defra.WasteObligations.Api.Data.Entities;
 using Defra.WasteObligations.Api.Schemas;
+using Defra.WasteObligations.Api.Services.WastePackaging;
 using Defra.WasteObligations.AuditEvents.Analytics;
 using Defra.WasteObligations.Testing.Fixtures.Entities;
 using MongoDB.Bson;
@@ -177,6 +178,16 @@ public class JsonAnalyticsEventSerializerTests
                 new()
                 {
                     ProducerOrganisationId = producerId,
+                    DaysObligated = 184,
+                    Events =
+                    [
+                        new ProducerObligationEvent
+                        {
+                            Code = 2,
+                            Action = EventAction.Joined,
+                            Date = new DateOnly(2026, 7, 1),
+                        },
+                    ],
                     Materials =
                     [
                         new()
@@ -252,6 +263,8 @@ public class JsonAnalyticsEventSerializerTests
                       "producers": [
                         {
                           "producerOrganisationId": "{{producerId}}",
+                          "daysObligated": 184,
+                          "events": [{ "code": 2, "action": "Joined", "date": "2026-07-01" }],
                           "materials": [
                             { "materialCode": "GL", "inputKilograms": 3000, "inputTonnes": 3, "obligationTonnes": 1 },
                             { "materialCode": "GR", "inputKilograms": 3000, "inputTonnes": 3, "obligationTonnes": 2 }
@@ -280,6 +293,8 @@ public class JsonAnalyticsEventSerializerTests
                       "producers": [
                         {
                           "producerOrganisationId": "{{producerId}}",
+                          "daysObligated": 184,
+                          "events": [{ "code": 2, "action": "Joined", "date": "2026-07-01" }],
                           "materials": [
                             { "materialCode": "PL", "inputKilograms": 10000, "inputTonnes": 10, "obligationTonnes": 6 }
                           ]
