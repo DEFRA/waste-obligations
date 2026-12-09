@@ -16,6 +16,45 @@ namespace Defra.WasteObligations.Api.Tests.Consumers;
 public class AnalyticsAuditEventConsumerTests
 {
     [Fact]
+    public async Task Start_WhenCalculationsDiffer_LogsMaterialValues()
+    {
+        var organisationId = Guid.NewGuid();
+        var source = Substitute.For<IBackgroundObligationCalculationSource>();
+        source
+            .ReadObligationCalculations(organisationId, 2026, Arg.Any<CancellationToken>())
+            .Returns(
+                new List<ObligationCalculationResponse>
+                {
+                    new()
+                    {
+                        MaterialCode = "PL",
+                        SubmitterType = "ComplianceScheme",
+                        MaterialObligationValue = 4,
+                    },
+                }
+            );
+        var sqsClient = Substitute.For<IAmazonSQS>();
+        sqsClient
+            .ReceiveMessageAsync(Arg.Any<ReceiveMessageRequest>(), Arg.Any<CancellationToken>())
+            .Returns(MessageThenWait(CreateMessage(CalculationBody(organisationId, 2026))));
+        var deleted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        sqsClient
+            .DeleteMessageAsync(QueueUrl, ReceiptHandle, Arg.Any<CancellationToken>())
+            .Returns(new DeleteMessageResponse())
+            .AndDoes(_ => deleted.TrySetResult());
+        var logger = new RecordingLogger<AnalyticsAuditEventConsumer>();
+        var subject = CreateSubject(sqsClient, logger, source: source);
+
+        await subject.StartAsync(TestContext.Current.CancellationToken);
+        await deleted.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        await subject.StopAsync(TestContext.Current.CancellationToken);
+
+        logger
+            .Messages.Should()
+            .Contain(x => x.Contains("material PL: CDP 5, Azure 4") && x.Contains(organisationId.ToString()));
+    }
+
+    [Fact]
     public async Task Start_WhenCalculationPayloadIsIncomplete_DoesNotCallPrnOrDeleteMessage()
     {
         var source = Substitute.For<IBackgroundObligationCalculationSource>();
@@ -375,7 +414,25 @@ public class AnalyticsAuditEventConsumerTests
                     submitterType = "ComplianceScheme",
                     obligationYear = year,
                     calculatedOn = "2026-01-02T03:04:05Z",
-                    producers = Array.Empty<object>(),
+                    producers = new[]
+                    {
+                        new
+                        {
+                            producerOrganisationId = Guid.NewGuid(),
+                            daysObligated = 365,
+                            events = Array.Empty<object>(),
+                            materials = new[]
+                            {
+                                new
+                                {
+                                    materialCode = "PL",
+                                    inputKilograms = 10000,
+                                    inputTonnes = 10,
+                                    obligationTonnes = 5,
+                                },
+                            },
+                        },
+                    },
                 },
             }
         );

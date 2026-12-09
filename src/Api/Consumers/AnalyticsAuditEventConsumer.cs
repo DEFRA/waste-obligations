@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Amazon.SQS;
 using Amazon.SQS.Model;
+using Defra.WasteObligations.Api.Services.ObligationCalculations;
 using Defra.WasteObligations.Api.Services.PrnCommonBackend;
 using Defra.WasteObligations.AuditEvents.Analytics;
 using Defra.WasteObligations.AuditEvents.Logging;
@@ -105,11 +106,34 @@ public class AnalyticsAuditEventConsumer(
         }
 
         using var correlationScope = CorrelationContext.Begin(logger, analyticsEvent.CorrelationId);
-        await obligationCalculationSource.ReadObligationCalculations(
+        var legacyCalculations = await obligationCalculationSource.ReadObligationCalculations(
             calculation.SubmitterOrganisationId,
             calculation.ObligationYear,
             cancellationToken
         );
+        var comparisons = ObligationComparison.Compare(calculation, legacyCalculations);
+        foreach (var comparison in comparisons.Where(x => x.CurrentTonnes != x.LegacyTonnes))
+        {
+            logger.LogInformation(
+                "Obligation calculation difference for submitter {SubmitterId}, year {ObligationYear}, version {CalculationVersion}, material {MaterialCode}: CDP {CurrentTonnes}, Azure {LegacyTonnes}",
+                calculation.SubmitterOrganisationId,
+                calculation.ObligationYear,
+                calculation.Version,
+                comparison.MaterialCode,
+                comparison.CurrentTonnes,
+                comparison.LegacyTonnes
+            );
+        }
+
+        if (comparisons.Count == 0 || comparisons.Any(x => x.CurrentTonnes is null || x.LegacyTonnes is null))
+        {
+            logger.LogInformation(
+                "Obligation calculation comparison incomplete for submitter {SubmitterId}, year {ObligationYear}, version {CalculationVersion}",
+                calculation.SubmitterOrganisationId,
+                calculation.ObligationYear,
+                calculation.Version
+            );
+        }
     }
 
     private Task Delay(CancellationToken cancellationToken) =>
