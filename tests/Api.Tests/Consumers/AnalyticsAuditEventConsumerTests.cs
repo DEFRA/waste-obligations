@@ -17,6 +17,64 @@ namespace Defra.WasteObligations.Api.Tests.Consumers;
 
 public class AnalyticsAuditEventConsumerTests
 {
+    [Fact]
+    public async Task Start_WhenDifferenceAndMissingMaterial_RecordsIncompleteAndLogsCalculationTimes()
+    {
+        var organisationId = Guid.NewGuid();
+        var metrics = Substitute.For<IObligationComparisonMetrics>();
+        var source = Substitute.For<IBackgroundObligationCalculationSource>();
+        source
+            .ReadObligationCalculations(organisationId, 2026, Arg.Any<CancellationToken>())
+            .Returns(
+                new List<ObligationCalculationResponse>
+                {
+                    new()
+                    {
+                        MaterialCode = "PL",
+                        SubmitterType = "ComplianceScheme",
+                        MaterialObligationValue = 4,
+                        CalculatedOn = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc),
+                    },
+                    new()
+                    {
+                        MaterialCode = "ST",
+                        SubmitterType = "ComplianceScheme",
+                        MaterialObligationValue = 2,
+                        CalculatedOn = new DateTime(2026, 1, 3, 0, 0, 0, DateTimeKind.Utc),
+                    },
+                }
+            );
+        var sqsClient = Substitute.For<IAmazonSQS>();
+        sqsClient
+            .ReceiveMessageAsync(Arg.Any<ReceiveMessageRequest>(), Arg.Any<CancellationToken>())
+            .Returns(MessageThenWait(CreateMessage(CalculationBody(organisationId, 2026))));
+        var deleted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        sqsClient
+            .DeleteMessageAsync(QueueUrl, ReceiptHandle, Arg.Any<CancellationToken>())
+            .Returns(new DeleteMessageResponse())
+            .AndDoes(_ => deleted.TrySetResult());
+        var logger = new RecordingLogger<AnalyticsAuditEventConsumer>();
+        var subject = CreateSubject(sqsClient, logger, source: source, metrics: metrics);
+
+        await subject.StartAsync(TestContext.Current.CancellationToken);
+        await deleted.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        await subject.StopAsync(TestContext.Current.CancellationToken);
+
+        metrics
+            .Received(1)
+            .Record(ObligationComparisonOutcome.Incomplete, false, ObligationSubmitterType.ComplianceScheme);
+        var comparisonLogs = logger
+            .Messages.Where(x =>
+                x.Contains("Obligation calculation difference")
+                || x.Contains("Obligation calculation comparison incomplete")
+            )
+            .ToList();
+        comparisonLogs.Should().HaveCount(3);
+        comparisonLogs
+            .Should()
+            .OnlyContain(x => x.Contains("2026-01-02T03:04:05") && x.Contains("2026-01-03T00:00:00"));
+    }
+
     [Theory]
     [InlineData(5, false, ObligationComparisonOutcome.Matching)]
     [InlineData(4, true, ObligationComparisonOutcome.Different)]

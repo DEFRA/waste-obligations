@@ -115,17 +115,20 @@ public class AnalyticsAuditEventConsumer(
                 calculation.ObligationYear,
                 cancellationToken
             );
+            var latestAzureCalculatedOn = legacyCalculations.Max(x => (DateTime?)x.CalculatedOn);
             var comparisons = ObligationComparison.Compare(calculation, legacyCalculations);
             foreach (var comparison in comparisons.Where(x => x.CurrentTonnes != x.LegacyTonnes))
             {
                 logger.LogInformation(
-                    "Obligation calculation difference for submitter {SubmitterId}, year {ObligationYear}, version {CalculationVersion}, material {MaterialCode}: CDP {CurrentTonnes}, Azure {LegacyTonnes}",
+                    "Obligation calculation difference for submitter {SubmitterId}, year {ObligationYear}, version {CalculationVersion}, material {MaterialCode}: CDP {CurrentTonnes}, Azure {LegacyTonnes}; CDP calculated {CdpCalculatedOn:O}, latest Azure calculated {AzureCalculatedOn:O}",
                     calculation.SubmitterOrganisationId,
                     calculation.ObligationYear,
                     calculation.Version,
                     comparison.MaterialCode,
                     comparison.CurrentTonnes,
-                    comparison.LegacyTonnes
+                    comparison.LegacyTonnes,
+                    calculation.CalculatedOn,
+                    latestAzureCalculatedOn
                 );
             }
 
@@ -134,10 +137,12 @@ public class AnalyticsAuditEventConsumer(
             if (incomplete)
             {
                 logger.LogInformation(
-                    "Obligation calculation comparison incomplete for submitter {SubmitterId}, year {ObligationYear}, version {CalculationVersion}",
+                    "Obligation calculation comparison incomplete for submitter {SubmitterId}, year {ObligationYear}, version {CalculationVersion}; CDP calculated {CdpCalculatedOn:O}, latest Azure calculated {AzureCalculatedOn:O}",
                     calculation.SubmitterOrganisationId,
                     calculation.ObligationYear,
-                    calculation.Version
+                    calculation.Version,
+                    calculation.CalculatedOn,
+                    latestAzureCalculatedOn
                 );
             }
 
