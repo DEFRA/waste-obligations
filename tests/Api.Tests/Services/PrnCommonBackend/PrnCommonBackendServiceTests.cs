@@ -4,6 +4,8 @@ using AwesomeAssertions;
 using Defra.WasteObligations.Api.Data;
 using Defra.WasteObligations.Api.Services.PrnCommonBackend;
 using Defra.WasteObligations.Api.Utils.Http;
+using Defra.WasteObligations.Api.Utils.Logging;
+using Defra.WasteObligations.AuditEvents.Logging;
 using Defra.WasteObligations.Testing;
 using Defra.WasteObligations.Testing.Extensions.WireMock;
 using Defra.WasteObligations.Testing.Fixtures.PrnCommonBackend;
@@ -13,6 +15,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Primitives;
 using WireMock.RequestBuilders;
 using WireMock.ResponseBuilders;
@@ -21,6 +24,39 @@ namespace Defra.WasteObligations.Api.Tests.Services.PrnCommonBackend;
 
 public class PrnCommonBackendServiceTests : WireMockTestBase
 {
+    [Fact]
+    public async Task BackgroundObligationCalculations_PropagatesCorrelationContext()
+    {
+        Services.Replace(
+            ServiceDescriptor.Singleton<IOptions<TraceHeader>>(
+                Options.Create(new TraceHeader { Name = TraceHeaderName })
+            )
+        );
+        await using var sp = Services.BuildServiceProvider();
+        var source = sp.GetRequiredService<IBackgroundObligationCalculationSource>();
+        var organisationId = Guid.NewGuid();
+        var path = $"/api/v1/prn/organisation/{organisationId:D}/obligation-calculations/2026";
+        WireMock.StubTokenRequest();
+        WireMock
+            .Given(Request.Create().UsingGet().WithPath(path))
+            .RespondWith(Response.Create().WithHeader("Content-Type", "application/json").WithBody("[]"));
+
+        using var correlation = CorrelationContext.Begin(NullLogger.Instance, TraceId);
+        var result = await source.ReadObligationCalculations(
+            organisationId,
+            2026,
+            TestContext.Current.CancellationToken
+        );
+
+        result.Should().BeEmpty();
+        WireMock
+            .LogEntries.Single(x => x.RequestMessage?.Path == path)
+            .RequestMessage!.Headers.Should()
+            .ContainKey(TraceHeaderName)
+            .WhoseValue.Should()
+            .Contain(TraceId);
+    }
+
     [Fact]
     public async Task ReadObligationCalculations_ReturnsStoredRecords()
     {

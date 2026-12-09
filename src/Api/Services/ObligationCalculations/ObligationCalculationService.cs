@@ -3,6 +3,7 @@ using Defra.WasteObligations.Api.Data.Entities;
 using Defra.WasteObligations.Api.Data.Migrations;
 using Defra.WasteObligations.Api.Utils.Logging;
 using Defra.WasteObligations.AuditEvents;
+using Defra.WasteObligations.AuditEvents.Analytics;
 using Defra.WasteObligations.AuditEvents.Logging;
 using MongoDB.Bson;
 using MongoDB.Bson.Serialization;
@@ -14,7 +15,7 @@ public class ObligationCalculationService(IDbContext dbContext, IAuditEventServi
     : IObligationCalculationService
 {
     private const string VersionField = "version";
-    private const string AnalyticsEntity = "obligation_calculation";
+    private const string AnalyticsEntity = AnalyticsEntityNames.ObligationCalculation;
 
     public async Task<ObligationCalculation> Save(
         ObligationCalculation calculation,

@@ -8,7 +8,8 @@ using Microsoft.AspNetCore.WebUtilities;
 namespace Defra.WasteObligations.Api.Services.PrnCommonBackend;
 
 public class PrnCommonBackendService(HttpClient httpClient, ILogger<PrnCommonBackendService> logger)
-    : IPrnCommonBackendService
+    : IPrnCommonBackendService,
+        IBackgroundObligationCalculationSource
 {
     private const string OrganisationHeaderName = "X-EPR-ORGANISATION";
     private const string UserHeaderName = "X-EPR-USER";

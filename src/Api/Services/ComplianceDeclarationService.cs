@@ -20,7 +20,7 @@ public class ComplianceDeclarationService(
     IUnsubmittedEligibilityVisibilityService unsubmittedEligibilityVisibilityService
 ) : IComplianceDeclarationService
 {
-    private const string ComplianceDeclarationEntity = "compliance_declaration";
+    private const string ComplianceDeclarationEntity = AnalyticsEntityNames.ComplianceDeclaration;
 
     public async Task<ComplianceDeclaration> Create(
         ComplianceDeclaration complianceDeclaration,
