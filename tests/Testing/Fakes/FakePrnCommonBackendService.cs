@@ -10,6 +10,12 @@ namespace Defra.WasteObligations.Testing.Fakes;
 
 public class FakePrnCommonBackendService : IPrnCommonBackendService
 {
+    public Task<IReadOnlyList<ObligationCalculationResponse>> ReadObligationCalculations(
+        Guid organisationId,
+        int year,
+        CancellationToken cancellationToken
+    ) => Task.FromResult<IReadOnlyList<ObligationCalculationResponse>>([]);
+
     public const string InvalidPrnId = "923615ff-1372-4ba6-a068-f050b67980cd";
     public const string MismatchedPrnId = "3990be58-e16e-4fb8-9fc1-cfb1ce5a9295";
 

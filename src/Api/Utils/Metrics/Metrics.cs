@@ -9,6 +9,7 @@ public static class Metrics
 
     public static class Names
     {
+        public const string ObligationCalculationComparisonOutcome = nameof(ObligationCalculationComparisonOutcome);
         public const string ObligationCalculationSubmitterOutcome = nameof(ObligationCalculationSubmitterOutcome);
         public const string ObligationCalculationInstructionOutcome = nameof(ObligationCalculationInstructionOutcome);
         public const string ObligationCalculationPackagingFetchDuration = nameof(
@@ -113,6 +114,8 @@ public static class Metrics
 
     public static class Tags
     {
+        public const string EventCodes = nameof(EventCodes);
+        public const string SubmitterType = nameof(SubmitterType);
         public const string Service = nameof(Service);
         public const string HttpMethod = nameof(HttpMethod);
         public const string RequestPath = nameof(RequestPath);

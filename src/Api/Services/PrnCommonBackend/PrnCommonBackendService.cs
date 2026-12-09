@@ -8,10 +8,31 @@ using Microsoft.AspNetCore.WebUtilities;
 namespace Defra.WasteObligations.Api.Services.PrnCommonBackend;
 
 public class PrnCommonBackendService(HttpClient httpClient, ILogger<PrnCommonBackendService> logger)
-    : IPrnCommonBackendService
+    : IPrnCommonBackendService,
+        IBackgroundObligationCalculationSource
 {
     private const string OrganisationHeaderName = "X-EPR-ORGANISATION";
     private const string UserHeaderName = "X-EPR-USER";
+
+    public async Task<IReadOnlyList<ObligationCalculationResponse>> ReadObligationCalculations(
+        Guid organisationId,
+        int year,
+        CancellationToken cancellationToken
+    )
+    {
+        var request = CreateOrganisationRequest(
+            HttpMethod.Get,
+            $"api/v1/prn/organisation/{organisationId:D}/obligation-calculations/{year}",
+            organisationId
+        );
+        var response = await Send(request, cancellationToken);
+        response.EnsureSuccessStatusCode();
+
+        return await response.Content.ReadFromJsonAsync<List<ObligationCalculationResponse>>(cancellationToken)
+            ?? throw new InvalidOperationException(
+                "PRN common backend returned an empty calculation records response."
+            );
+    }
 
     public async Task<IEnumerable<Obligation>> ReadObligations(
         Guid organisationId,

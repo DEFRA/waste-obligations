@@ -11,13 +11,13 @@ public static class AnalyticsEventVocabulary
 
     private static readonly Dictionary<string, EntityRegistration> s_entities = new()
     {
-        ["compliance_declaration"] = new(
+        [AnalyticsEntityNames.ComplianceDeclaration] = new(
             "cdec_",
             [CreateOperation, UpdateOperation, DeleteOperation],
             ["submission.created", "submission.amended", "submission.removed"],
             ["v1.0", "v1.1", "v1.2", "v1.3"]
         ),
-        ["obligation_calculation"] = new(
+        [AnalyticsEntityNames.ObligationCalculation] = new(
             "oblcalc_",
             [CreateOperation, UpdateOperation],
             ["calculation.created", "calculation.updated"],

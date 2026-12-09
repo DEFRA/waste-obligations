@@ -4,6 +4,8 @@ using AwesomeAssertions;
 using Defra.WasteObligations.Api.Data;
 using Defra.WasteObligations.Api.Services.PrnCommonBackend;
 using Defra.WasteObligations.Api.Utils.Http;
+using Defra.WasteObligations.Api.Utils.Logging;
+using Defra.WasteObligations.AuditEvents.Logging;
 using Defra.WasteObligations.Testing;
 using Defra.WasteObligations.Testing.Extensions.WireMock;
 using Defra.WasteObligations.Testing.Fixtures.PrnCommonBackend;
@@ -13,6 +15,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Primitives;
 using WireMock.RequestBuilders;
 using WireMock.ResponseBuilders;
@@ -21,6 +24,105 @@ namespace Defra.WasteObligations.Api.Tests.Services.PrnCommonBackend;
 
 public class PrnCommonBackendServiceTests : WireMockTestBase
 {
+    [Fact]
+    public async Task BackgroundObligationCalculations_PropagatesCorrelationContext()
+    {
+        Services.Replace(
+            ServiceDescriptor.Singleton<IOptions<TraceHeader>>(
+                Options.Create(new TraceHeader { Name = TraceHeaderName })
+            )
+        );
+        await using var sp = Services.BuildServiceProvider();
+        var source = sp.GetRequiredService<IBackgroundObligationCalculationSource>();
+        var organisationId = Guid.NewGuid();
+        var path = $"/api/v1/prn/organisation/{organisationId:D}/obligation-calculations/2026";
+        WireMock.StubTokenRequest();
+        WireMock
+            .Given(Request.Create().UsingGet().WithPath(path))
+            .RespondWith(Response.Create().WithHeader("Content-Type", "application/json").WithBody("[]"));
+
+        using var correlation = CorrelationContext.Begin(NullLogger.Instance, TraceId);
+        var result = await source.ReadObligationCalculations(
+            organisationId,
+            2026,
+            TestContext.Current.CancellationToken
+        );
+
+        result.Should().BeEmpty();
+        WireMock
+            .LogEntries.Single(x => x.RequestMessage?.Path == path)
+            .RequestMessage!.Headers.Should()
+            .ContainKey(TraceHeaderName)
+            .WhoseValue.Should()
+            .Contain(TraceId);
+    }
+
+    [Fact]
+    public async Task ReadObligationCalculations_ReturnsStoredRecords()
+    {
+        var submitterId = Guid.NewGuid();
+        var organisationId = Guid.NewGuid();
+        const int year = 2026;
+        WireMock
+            .Given(
+                Request
+                    .Create()
+                    .UsingGet()
+                    .WithPath($"/api/v1/prn/organisation/{submitterId:D}/obligation-calculations/{year}")
+            )
+            .RespondWith(
+                Response
+                    .Create()
+                    .WithHeader("Content-Type", "application/json")
+                    .WithBody(
+                        $$"""
+                        [{"submitterId":"{{submitterId}}","submitterType":"ComplianceScheme","organisationId":"{{organisationId}}","year":2026,"materialCode":"PL","tonnage":100,"materialObligationValue":42,"calculatedOn":"2026-01-02T03:04:05Z"}]
+                        """
+                    )
+            );
+
+        var result = await CreateSubject(Context.HttpClient)
+            .ReadObligationCalculations(submitterId, year, TestContext.Current.CancellationToken);
+
+        result
+            .Should()
+            .ContainSingle()
+            .Which.Should()
+            .BeEquivalentTo(
+                new ObligationCalculationResponse
+                {
+                    SubmitterId = submitterId,
+                    SubmitterType = "ComplianceScheme",
+                    OrganisationId = organisationId,
+                    Year = year,
+                    MaterialCode = "PL",
+                    Tonnage = 100,
+                    MaterialObligationValue = 42,
+                    CalculatedOn = new DateTime(2026, 1, 2, 3, 4, 5, DateTimeKind.Utc),
+                }
+            );
+    }
+
+    [Fact]
+    public async Task ReadObligationCalculations_WhenRequestFails_Throws()
+    {
+        var submitterId = Guid.NewGuid();
+        WireMock
+            .Given(
+                Request
+                    .Create()
+                    .UsingGet()
+                    .WithPath($"/api/v1/prn/organisation/{submitterId:D}/obligation-calculations/2026")
+            )
+            .RespondWith(Response.Create().WithStatusCode(HttpStatusCode.BadRequest));
+
+        var act = () =>
+            CreateSubject(Context.HttpClient)
+                .ReadObligationCalculations(submitterId, 2026, TestContext.Current.CancellationToken);
+
+        await act.Should().ThrowAsync<HttpRequestException>();
+    }
+
     private const string PRN_STATUS_ACCEPTED = "ACCEPTED";
     private const string PRN_STATUS_REJECTED = "REJECTED";
 
