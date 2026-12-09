@@ -162,7 +162,7 @@ test("in the journey state the searches move the journey's PRNs from awaiting to
     assert.ok(!numbers(awaiting).includes(number), number);
     assert.ok(numbers(accepted).includes(number), number);
   }
-  assert.deepEqual(numbers(awaiting), ["PRN456", "PRN462", "PRN872", "PRN873"]);
+  assert.deepEqual(numbers(awaiting), ["PRN456", "PRN462", "PRN872", "PRN873", "PERN883"]);
   assert.equal(numbers(accepted)[0], "PERN457");
   assert.ok(accepted.Response.BodyAsJson.items.every((prn) => prn.prnStatus === "ACCEPTED"));
 });
@@ -174,7 +174,7 @@ test("the journey state's searches win over every other search for the organisat
   const inJourneyState = searches.filter((mapping) => mapping.WhenStateIs === "JourneyPrnsAccepted");
   const others = searches.filter((mapping) => mapping.WhenStateIs === undefined);
 
-  assert.equal(inJourneyState.length, 4);
+  assert.equal(inJourneyState.length, 8);
   for (const mapping of inJourneyState) {
     assert.ok(others.every((other) => mapping.Priority < other.Priority));
   }
@@ -191,10 +191,50 @@ test("every state-specific read keeps its scenario in that state", () => {
   }
 });
 
-test("in the journey state the producer's awaiting search leaves out the expired note, as the year's search does", () => {
-  const awaiting = mappingNamed(obligationMappings.obligationMappings, "journey-producer-prns-journey-accepted-awaiting.json");
-  const numbers = awaiting.Response.BodyAsJson.items.map((prn) => prn.prnNumber);
+const journeyYears = [Number(PRN_OBLIGATION_YEAR), Number(PRN_OBLIGATION_YEAR) + 1];
+const prnNumbers = (mapping) => mapping.Response.BodyAsJson.items.map((prn) => prn.prnNumber);
+const param = (mapping, name) =>
+  mapping.Request.Params.find((candidate) => candidate.Name === name)?.Matchers[0].Pattern;
 
-  assert.ok(!numbers.includes("PRN882"));
-  assert.equal(awaiting.Response.BodyAsJson.totalItems, numbers.length);
+test("in the journey state the producer's awaiting search without a year still lists the expired note", () => {
+  const awaiting = mappingNamed(obligationMappings.obligationMappings, "journey-producer-prns-journey-accepted-awaiting.json");
+
+  assert.ok(prnNumbers(awaiting).includes("PRN882"));
+  for (const number of obligationMappings.PRODUCER_JOURNEY_PRN_NUMBERS) {
+    assert.ok(!prnNumbers(awaiting).includes(number), number);
+  }
+  assert.equal(awaiting.Response.BodyAsJson.totalItems, prnNumbers(awaiting).length);
+});
+
+test("in the journey state the compliance scheme's awaiting search without a year still lists the expired note", () => {
+  const awaiting = mappingNamed(obligationMappings.obligationMappings, "journey-compliance-scheme-prns-journey-accepted-awaiting.json");
+
+  assert.ok(prnNumbers(awaiting).includes("PERN883"));
+  assert.equal(awaiting.Response.BodyAsJson.totalItems, prnNumbers(awaiting).length);
+});
+
+test("in the journey state a year's awaiting search leaves out the expired note and wins over the one without a year", () => {
+  for (const [prefix, expired] of [
+    ["journey-producer-prns-journey-accepted-awaiting", "PRN882"],
+    ["journey-compliance-scheme-prns-journey-accepted-awaiting", "PERN883"],
+  ]) {
+    const withoutYear = mappingNamed(obligationMappings.obligationMappings, `${prefix}.json`);
+
+    for (const year of journeyYears) {
+      const forYear = mappingNamed(obligationMappings.obligationMappings, `${prefix}-year-${year}.json`);
+
+      assert.equal(forYear.Scenario, withoutYear.Scenario);
+      assert.equal(forYear.WhenStateIs, withoutYear.WhenStateIs);
+      assert.equal(forYear.SetStateTo, forYear.WhenStateIs);
+      assert.equal(param(forYear, "acceptableIntoYear"), String(year));
+      assert.equal(param(forYear, "filterBy"), "awaiting-all");
+      assert.ok(forYear.Priority < withoutYear.Priority, `${prefix} ${year}`);
+      assert.ok(!prnNumbers(forYear).includes(expired), `${prefix} ${year}`);
+      assert.equal(forYear.Response.BodyAsJson.totalItems, prnNumbers(forYear).length);
+      assert.deepEqual(
+        prnNumbers(forYear),
+        prnNumbers(withoutYear).filter((number) => number !== expired),
+      );
+    }
+  }
 });

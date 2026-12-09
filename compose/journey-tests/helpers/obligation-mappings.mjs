@@ -12,6 +12,7 @@ import {
     acceptedCompliancePrn,
     acceptedPrn,
     acceptedProducerPrn,
+    complianceAwaitingSearchAll,
     complianceAwaitingSearchItems,
     producerExpiredPrns,
     producerPrns,
@@ -216,20 +217,43 @@ export const complianceJourneyObligations = (journeyPrnNumbers) =>
     });
 
 // The searches once the journey's PRNs are accepted: the awaiting search
-// (every sort, and the journey's API read without one) leaves them out, and
-// the accepted search adds them. This state's search also answers the
-// obligations page's count for the journey year, so it leaves out the expired
-// note too, as the year's own search does.
+// (every sort, and the journey's API read without a year) leaves them out, and
+// the accepted search adds them. The expired note stays awaiting, so the search
+// without a year still lists it, as the backend does. A year's awaiting search
+// also answers the obligations page's count for that year, so its own stub
+// leaves the expired note out, as the year's search does before the accept.
 const producerAwaitingAfterAccept = searchPrns(
+    notIn(PRODUCER_JOURNEY_PRN_NUMBERS),
+);
+const producerAwaitingForYearAfterAccept = searchPrns(
     notIn([
         ...PRODUCER_JOURNEY_PRN_NUMBERS,
         ...producerExpiredPrns.map((prn) => prn.prnNumber),
     ]),
 );
-const complianceAwaitingAfterAccept = complianceAwaitingSearchItems.filter(
+const complianceAwaitingAfterAccept = complianceAwaitingSearchAll.filter(
+    notIn(COMPLIANCE_JOURNEY_PRN_NUMBERS),
+);
+const complianceAwaitingForYearAfterAccept = complianceAwaitingSearchItems.filter(
     notIn(COMPLIANCE_JOURNEY_PRN_NUMBERS),
 );
 const awaitingFilter = [queryParam("filterBy", "awaiting-all")];
+// A year's awaiting search in the journey state ranks above the one without a year.
+const YEAR_IN_STATE_PRIORITY = PRN_MAPPING_0 - 1;
+const journeyYears = [Number(PRN_OBLIGATION_YEAR), Number(PRN_OBLIGATION_YEAR) + 1];
+const awaitingForYearInState = (prefix, scenario, searchMapping, items) =>
+    journeyYears.map((year) => [
+        `${prefix}-journey-accepted-awaiting-year-${year}.json`,
+        inState(
+            scenario,
+            JOURNEY_ACCEPTED_STATE,
+            searchMapping(
+                [queryParam("acceptableIntoYear", String(year)), ...awaitingFilter],
+                { items, totalItems: items.length },
+                YEAR_IN_STATE_PRIORITY,
+            ),
+        ),
+    ]);
 const acceptedSearch = (alreadyAccepted, journeyPrns) => {
     const items = [alreadyAccepted, ...journeyPrns.map(acceptedPrn)];
 
@@ -376,4 +400,19 @@ obligationMappings.push(
             ),
         ),
     ],
+);
+
+obligationMappings.push(
+    ...awaitingForYearInState(
+        "journey-producer-prns",
+        BULK_ACCEPT_SCENARIO,
+        prnSearchMapping,
+        producerAwaitingForYearAfterAccept.items,
+    ),
+    ...awaitingForYearInState(
+        "journey-compliance-scheme-prns",
+        COMPLIANCE_ACCEPT_SCENARIO,
+        compliancePrnSearchMapping,
+        complianceAwaitingForYearAfterAccept,
+    ),
 );
