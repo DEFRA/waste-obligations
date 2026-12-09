@@ -32,6 +32,8 @@ public class PartYearObligationCalculatorTests(ApiWebApplicationFactory factory)
     [InlineData("PY-14", 2026, 5, "GL", 125, 1, 2)]
     [InlineData("PY-15", 2028, 61, "PL", 9, 2, null)]
     [InlineData("PY-16", 2025, 245, "PL", 663, 245, null)]
+    [InlineData("Legacy-precision-183-days", 2025, 183, "PL", 663, 184, null)]
+    [InlineData("Legacy-precision-2-days", 2025, 2, "PL", 663, 3, null)]
     [InlineData("PY-17", 2026, 183, "GL", 110, 11, 33)]
     [InlineData("PY-18-paper", 2026, 183, "PC", 110, 43, null)]
     [InlineData("PY-18-fibre", 2026, 183, "FC", 210, 82, null)]
