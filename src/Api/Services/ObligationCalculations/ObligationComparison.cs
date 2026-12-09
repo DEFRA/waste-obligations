@@ -12,10 +12,10 @@ public static class ObligationComparison
     {
         var current = calculation
             .Producers.SelectMany(x => x.Materials)
-            .GroupBy(x => Category(x.MaterialCode))
+            .GroupBy(x => x.MaterialCode)
             .ToDictionary(x => x.Key, x => x.Sum(y => y.ObligationTonnes));
         var legacy = legacyCalculations
-            .GroupBy(x => Category(x.MaterialCode))
+            .GroupBy(x => x.MaterialCode)
             .ToDictionary(x => x.Key, x => x.Sum(y => (long)y.MaterialObligationValue));
 
         return current
@@ -28,7 +28,4 @@ public static class ObligationComparison
             ))
             .ToList();
     }
-
-    private static string Category(string materialCode) =>
-        materialCode == ObligationMaterials.FibreComposite ? ObligationMaterials.PaperCard : materialCode;
 }

@@ -9,7 +9,7 @@ namespace Defra.WasteObligations.Api.Tests.Services.ObligationCalculations;
 public class ObligationComparisonTests
 {
     [Fact]
-    public void Compare_SumsProducersAndCombinesPaperAndFibreOnBothSides()
+    public void Compare_SumsProducersAndComparesPaperAndFibreSeparately()
     {
         var calculation = Calculation(
             [Material("PC", 2), Material("FC", 3), Material("GL", 4), Material("GR", 1)],
@@ -24,7 +24,8 @@ public class ObligationComparisonTests
             .BeEquivalentTo(
                 new ObligationMaterialComparison[]
                 {
-                    new ObligationMaterialComparison("PC", 12, 12),
+                    new ObligationMaterialComparison("PC", 9, 8),
+                    new ObligationMaterialComparison("FC", 3, 4),
                     new ObligationMaterialComparison("GL", 4, 4),
                     new ObligationMaterialComparison("GR", 1, 1),
                     new ObligationMaterialComparison("PL", 6, 5),
