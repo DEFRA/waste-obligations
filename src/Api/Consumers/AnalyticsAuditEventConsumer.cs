@@ -1,20 +1,32 @@
 using System.IO.Compression;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Amazon.SQS;
 using Amazon.SQS.Model;
+using Defra.WasteObligations.Api.Services.ObligationCalculations;
+using Defra.WasteObligations.Api.Services.PrnCommonBackend;
+using Defra.WasteObligations.Api.Utils.Metrics;
+using Defra.WasteObligations.AuditEvents.Analytics;
+using Defra.WasteObligations.AuditEvents.Logging;
 using Microsoft.Extensions.Options;
 
 namespace Defra.WasteObligations.Api.Consumers;
 
 public class AnalyticsAuditEventConsumer(
     IAmazonSQS sqsClient,
+    IBackgroundObligationCalculationSource obligationCalculationSource,
+    IObligationComparisonMetrics comparisonMetrics,
     IOptions<AnalyticsAuditEventConsumerOptions> options,
     ILogger<AnalyticsAuditEventConsumer> logger
 ) : BackgroundService
 {
     private const string ContentEncodingHeader = "Content-Encoding";
     private const string GzipBase64ContentEncoding = "gzip+base64";
+    private static readonly JsonSerializerOptions s_jsonOptions = new(JsonSerializerDefaults.Web)
+    {
+        Converters = { new JsonStringEnumConverter() },
+    };
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -46,13 +58,7 @@ public class AnalyticsAuditEventConsumer(
                 {
                     foreach (var message in response.Messages)
                     {
-                        var (eventId, entityId) = ReadMessage(message);
-                        logger.LogInformation(
-                            "Consumed analytics audit event {EventId} for {EntityId}",
-                            eventId,
-                            entityId
-                        );
-
+                        await HandleMessage(message, stoppingToken);
                         await sqsClient.DeleteMessageAsync(
                             options.Value.QueueUrl,
                             message.ReceiptHandle,
@@ -70,19 +76,92 @@ public class AnalyticsAuditEventConsumer(
         }
     }
 
-    private Task Delay(CancellationToken cancellationToken) =>
-        Task.Delay(TimeSpan.FromSeconds(options.Value.PollIntervalSeconds), cancellationToken);
-
-    private static (string? EventId, string? EntityId) ReadMessage(Message message)
+    private async Task HandleMessage(Message message, CancellationToken cancellationToken)
     {
-        using var document = JsonDocument.Parse(ReadBody(message));
-        var root = document.RootElement;
+        var analyticsEvent =
+            JsonSerializer.Deserialize<AnalyticsEventEnvelope>(ReadBody(message), s_jsonOptions)
+            ?? throw new JsonException("Analytics event is null.");
 
-        return (
-            root.TryGetProperty("eventId", out var eventId) ? eventId.GetString() : null,
-            root.TryGetProperty("entityId", out var entityId) ? entityId.GetString() : null
+        if (analyticsEvent.Entity == AnalyticsEntityNames.ObligationCalculation)
+        {
+            await HandleObligationCalculation(analyticsEvent, cancellationToken);
+        }
+
+        logger.LogInformation(
+            "Consumed analytics audit event {EventId} for {EntityId}",
+            analyticsEvent.EventId,
+            analyticsEvent.EntityId
         );
     }
+
+    private async Task HandleObligationCalculation(
+        AnalyticsEventEnvelope analyticsEvent,
+        CancellationToken cancellationToken
+    )
+    {
+        var calculation =
+            analyticsEvent.After.Deserialize<ObligationCalculationPayload>(s_jsonOptions)
+            ?? throw new JsonException("Obligation calculation is null.");
+        if (calculation.SubmitterOrganisationId == Guid.Empty)
+            throw new JsonException("Obligation calculation submitter organisation ID is empty.");
+
+        var hasRetainedEvents = calculation.Producers.Any(x => x.Events.Count > 0);
+        var submitterType = calculation.SubmitterType;
+        try
+        {
+            using var correlationScope = CorrelationContext.Begin(logger, analyticsEvent.CorrelationId);
+            var legacyCalculations = await obligationCalculationSource.ReadObligationCalculations(
+                calculation.SubmitterOrganisationId,
+                calculation.ObligationYear,
+                cancellationToken
+            );
+            var latestAzureCalculatedOn = legacyCalculations.Max(x => (DateTime?)x.CalculatedOn);
+            var comparisons = ObligationComparison.Compare(calculation, legacyCalculations);
+            foreach (var comparison in comparisons.Where(x => x.CurrentTonnes != x.LegacyTonnes))
+            {
+                logger.LogInformation(
+                    "Obligation calculation difference for submitter {SubmitterId}, year {ObligationYear}, version {CalculationVersion}, material {MaterialCode}: CDP {CurrentTonnes}, Azure {LegacyTonnes}; CDP calculated {CdpCalculatedOn:O}, latest Azure calculated {AzureCalculatedOn:O}",
+                    calculation.SubmitterOrganisationId,
+                    calculation.ObligationYear,
+                    calculation.Version,
+                    comparison.MaterialCode,
+                    comparison.CurrentTonnes,
+                    comparison.LegacyTonnes,
+                    calculation.CalculatedOn,
+                    latestAzureCalculatedOn
+                );
+            }
+
+            var incomplete =
+                comparisons.Count == 0 || comparisons.Any(x => x.CurrentTonnes is null || x.LegacyTonnes is null);
+            if (incomplete)
+            {
+                logger.LogInformation(
+                    "Obligation calculation comparison incomplete for submitter {SubmitterId}, year {ObligationYear}, version {CalculationVersion}; CDP calculated {CdpCalculatedOn:O}, latest Azure calculated {AzureCalculatedOn:O}",
+                    calculation.SubmitterOrganisationId,
+                    calculation.ObligationYear,
+                    calculation.Version,
+                    calculation.CalculatedOn,
+                    latestAzureCalculatedOn
+                );
+            }
+
+            var outcome = comparisons.Any(x => x.CurrentTonnes != x.LegacyTonnes)
+                ? ObligationComparisonOutcome.Different
+                : ObligationComparisonOutcome.Matching;
+            if (incomplete)
+                outcome = ObligationComparisonOutcome.Incomplete;
+            comparisonMetrics.Record(outcome, hasRetainedEvents, submitterType);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            comparisonMetrics.Record(ObligationComparisonOutcome.Incomplete, hasRetainedEvents, submitterType);
+            throw;
+        }
+    }
+
+    private Task Delay(CancellationToken cancellationToken) =>
+        Task.Delay(TimeSpan.FromSeconds(options.Value.PollIntervalSeconds), cancellationToken);
 
     private static string ReadBody(Message message)
     {

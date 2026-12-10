@@ -4,6 +4,9 @@ using Amazon.SQS;
 using Amazon.SQS.Model;
 using AwesomeAssertions;
 using Defra.WasteObligations.Api.Consumers;
+using Defra.WasteObligations.Api.Data.Entities;
+using Defra.WasteObligations.Api.Services.PrnCommonBackend;
+using Defra.WasteObligations.Api.Utils.Metrics;
 using Defra.WasteObligations.Testing;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -14,6 +17,239 @@ namespace Defra.WasteObligations.Api.Tests.Consumers;
 
 public class AnalyticsAuditEventConsumerTests
 {
+    [Fact]
+    public async Task Start_WhenDifferenceAndMissingMaterial_RecordsIncompleteAndLogsCalculationTimes()
+    {
+        var organisationId = Guid.NewGuid();
+        var metrics = Substitute.For<IObligationComparisonMetrics>();
+        var source = Substitute.For<IBackgroundObligationCalculationSource>();
+        source
+            .ReadObligationCalculations(organisationId, 2026, Arg.Any<CancellationToken>())
+            .Returns(
+                new List<ObligationCalculationResponse>
+                {
+                    new()
+                    {
+                        MaterialCode = "PL",
+                        SubmitterType = "ComplianceScheme",
+                        MaterialObligationValue = 4,
+                        CalculatedOn = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc),
+                    },
+                    new()
+                    {
+                        MaterialCode = "ST",
+                        SubmitterType = "ComplianceScheme",
+                        MaterialObligationValue = 2,
+                        CalculatedOn = new DateTime(2026, 1, 3, 0, 0, 0, DateTimeKind.Utc),
+                    },
+                }
+            );
+        var sqsClient = Substitute.For<IAmazonSQS>();
+        sqsClient
+            .ReceiveMessageAsync(Arg.Any<ReceiveMessageRequest>(), Arg.Any<CancellationToken>())
+            .Returns(MessageThenWait(CreateMessage(CalculationBody(organisationId, 2026))));
+        var deleted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        sqsClient
+            .DeleteMessageAsync(QueueUrl, ReceiptHandle, Arg.Any<CancellationToken>())
+            .Returns(new DeleteMessageResponse())
+            .AndDoes(_ => deleted.TrySetResult());
+        var logger = new RecordingLogger<AnalyticsAuditEventConsumer>();
+        var subject = CreateSubject(sqsClient, logger, source: source, metrics: metrics);
+
+        await subject.StartAsync(TestContext.Current.CancellationToken);
+        await deleted.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        await subject.StopAsync(TestContext.Current.CancellationToken);
+
+        metrics
+            .Received(1)
+            .Record(ObligationComparisonOutcome.Incomplete, false, ObligationSubmitterType.ComplianceScheme);
+        var comparisonLogs = logger
+            .Messages.Where(x =>
+                x.Contains("Obligation calculation difference")
+                || x.Contains("Obligation calculation comparison incomplete")
+            )
+            .ToList();
+        comparisonLogs.Should().HaveCount(3);
+        comparisonLogs
+            .Should()
+            .OnlyContain(x => x.Contains("2026-01-02T03:04:05") && x.Contains("2026-01-03T00:00:00"));
+    }
+
+    [Theory]
+    [InlineData(5, false, ObligationComparisonOutcome.Matching)]
+    [InlineData(4, true, ObligationComparisonOutcome.Different)]
+    [InlineData(-1, false, ObligationComparisonOutcome.Incomplete)]
+    public async Task Start_RecordsComparisonOutcome(
+        int legacyTonnes,
+        bool hasEvents,
+        ObligationComparisonOutcome expected
+    )
+    {
+        var organisationId = Guid.NewGuid();
+        var source = Substitute.For<IBackgroundObligationCalculationSource>();
+        var records =
+            legacyTonnes < 0
+                ? new List<ObligationCalculationResponse>()
+                :
+                [
+                    new()
+                    {
+                        MaterialCode = "PL",
+                        SubmitterType = "ComplianceScheme",
+                        MaterialObligationValue = legacyTonnes,
+                    },
+                ];
+        source.ReadObligationCalculations(organisationId, 2026, Arg.Any<CancellationToken>()).Returns(records);
+        var metrics = Substitute.For<IObligationComparisonMetrics>();
+        var sqsClient = Substitute.For<IAmazonSQS>();
+        sqsClient
+            .ReceiveMessageAsync(Arg.Any<ReceiveMessageRequest>(), Arg.Any<CancellationToken>())
+            .Returns(MessageThenWait(CreateMessage(CalculationBody(organisationId, 2026, hasEvents))));
+        var deleted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        sqsClient
+            .DeleteMessageAsync(QueueUrl, ReceiptHandle, Arg.Any<CancellationToken>())
+            .Returns(new DeleteMessageResponse())
+            .AndDoes(_ => deleted.TrySetResult());
+        var subject = CreateSubject(
+            sqsClient,
+            new RecordingLogger<AnalyticsAuditEventConsumer>(),
+            source: source,
+            metrics: metrics
+        );
+
+        await subject.StartAsync(TestContext.Current.CancellationToken);
+        await deleted.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        await subject.StopAsync(TestContext.Current.CancellationToken);
+
+        metrics.Received(1).Record(expected, hasEvents, ObligationSubmitterType.ComplianceScheme);
+    }
+
+    [Fact]
+    public async Task Start_WhenCalculationsDiffer_LogsMaterialValues()
+    {
+        var organisationId = Guid.NewGuid();
+        var source = Substitute.For<IBackgroundObligationCalculationSource>();
+        source
+            .ReadObligationCalculations(organisationId, 2026, Arg.Any<CancellationToken>())
+            .Returns(
+                new List<ObligationCalculationResponse>
+                {
+                    new()
+                    {
+                        MaterialCode = "PL",
+                        SubmitterType = "ComplianceScheme",
+                        MaterialObligationValue = 4,
+                    },
+                }
+            );
+        var sqsClient = Substitute.For<IAmazonSQS>();
+        sqsClient
+            .ReceiveMessageAsync(Arg.Any<ReceiveMessageRequest>(), Arg.Any<CancellationToken>())
+            .Returns(MessageThenWait(CreateMessage(CalculationBody(organisationId, 2026))));
+        var deleted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        sqsClient
+            .DeleteMessageAsync(QueueUrl, ReceiptHandle, Arg.Any<CancellationToken>())
+            .Returns(new DeleteMessageResponse())
+            .AndDoes(_ => deleted.TrySetResult());
+        var logger = new RecordingLogger<AnalyticsAuditEventConsumer>();
+        var subject = CreateSubject(sqsClient, logger, source: source);
+
+        await subject.StartAsync(TestContext.Current.CancellationToken);
+        await deleted.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        await subject.StopAsync(TestContext.Current.CancellationToken);
+
+        logger
+            .Messages.Should()
+            .Contain(x => x.Contains("material PL: CDP 5, Azure 4") && x.Contains(organisationId.ToString()));
+    }
+
+    [Fact]
+    public async Task Start_WhenCalculationPayloadIsIncomplete_DoesNotCallPrnOrDeleteMessage()
+    {
+        var metrics = Substitute.For<IObligationComparisonMetrics>();
+        var source = Substitute.For<IBackgroundObligationCalculationSource>();
+        var sqsClient = Substitute.For<IAmazonSQS>();
+        sqsClient
+            .ReceiveMessageAsync(Arg.Any<ReceiveMessageRequest>(), Arg.Any<CancellationToken>())
+            .Returns(MessageThenWait(CreateMessage("""{"entity":"obligation_calculation","after":{}}""")));
+        var logger = new RecordingLogger<AnalyticsAuditEventConsumer>();
+        var subject = CreateSubject(sqsClient, logger, source: source, metrics: metrics);
+
+        await subject.StartAsync(TestContext.Current.CancellationToken);
+        await WaitForLog(logger, "Analytics audit event consumption failed");
+        await subject.StopAsync(TestContext.Current.CancellationToken);
+
+        metrics.DidNotReceiveWithAnyArgs().Record(default, default, default);
+        await source
+            .DidNotReceive()
+            .ReadObligationCalculations(Arg.Any<Guid>(), Arg.Any<int>(), Arg.Any<CancellationToken>());
+        await sqsClient
+            .DidNotReceive()
+            .DeleteMessageAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Start_WhenCalculationReceived_ReadsPrnBeforeDeletingMessage()
+    {
+        var organisationId = Guid.NewGuid();
+        const int year = 2026;
+        var source = Substitute.For<IBackgroundObligationCalculationSource>();
+        var lookup = new TaskCompletionSource<IReadOnlyList<ObligationCalculationResponse>>(
+            TaskCreationOptions.RunContinuationsAsynchronously
+        );
+        var called = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        source
+            .ReadObligationCalculations(organisationId, year, Arg.Any<CancellationToken>())
+            .Returns(lookup.Task)
+            .AndDoes(_ => called.TrySetResult());
+        var sqsClient = Substitute.For<IAmazonSQS>();
+        sqsClient
+            .ReceiveMessageAsync(Arg.Any<ReceiveMessageRequest>(), Arg.Any<CancellationToken>())
+            .Returns(MessageThenWait(CreateMessage(CalculationBody(organisationId, year))));
+        var deleted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        sqsClient
+            .DeleteMessageAsync(QueueUrl, ReceiptHandle, Arg.Any<CancellationToken>())
+            .Returns(new DeleteMessageResponse())
+            .AndDoes(_ => deleted.TrySetResult());
+        var subject = CreateSubject(sqsClient, new RecordingLogger<AnalyticsAuditEventConsumer>(), source: source);
+
+        await subject.StartAsync(TestContext.Current.CancellationToken);
+        await called.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        await sqsClient
+            .DidNotReceive()
+            .DeleteMessageAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>());
+        lookup.SetResult([]);
+        await deleted.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        await subject.StopAsync(TestContext.Current.CancellationToken);
+    }
+
+    [Fact]
+    public async Task Start_WhenPrnLookupFails_DoesNotDeleteMessage()
+    {
+        var metrics = Substitute.For<IObligationComparisonMetrics>();
+        var source = Substitute.For<IBackgroundObligationCalculationSource>();
+        source
+            .ReadObligationCalculations(Arg.Any<Guid>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromException<IReadOnlyList<ObligationCalculationResponse>>(new HttpRequestException()));
+        var sqsClient = Substitute.For<IAmazonSQS>();
+        sqsClient
+            .ReceiveMessageAsync(Arg.Any<ReceiveMessageRequest>(), Arg.Any<CancellationToken>())
+            .Returns(MessageThenWait(CreateMessage(CalculationBody(Guid.NewGuid(), 2026))));
+        var logger = new RecordingLogger<AnalyticsAuditEventConsumer>();
+        var subject = CreateSubject(sqsClient, logger, source: source, metrics: metrics);
+
+        await subject.StartAsync(TestContext.Current.CancellationToken);
+        await WaitForLog(logger, "Analytics audit event consumption failed");
+        await subject.StopAsync(TestContext.Current.CancellationToken);
+
+        metrics
+            .Received(1)
+            .Record(ObligationComparisonOutcome.Incomplete, false, ObligationSubmitterType.ComplianceScheme);
+        await sqsClient
+            .DidNotReceive()
+            .DeleteMessageAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>());
+    }
+
     private const string EntityId = "cdec_65f1f6570bb08052a8a27b01";
     private const string EventId = "01JZ8RXBMTY2K15SJB3PCFN3D5";
     private const string QueueUrl = "http://localhost:4566/000000000000/waste_obligations_analytics_events_queue";
@@ -189,10 +425,14 @@ public class AnalyticsAuditEventConsumerTests
         IAmazonSQS sqsClient,
         ILogger<AnalyticsAuditEventConsumer> logger,
         bool processingEnabled = true,
-        int pollIntervalSeconds = 1
+        int pollIntervalSeconds = 1,
+        IBackgroundObligationCalculationSource? source = null,
+        IObligationComparisonMetrics? metrics = null
     ) =>
         new(
             sqsClient,
+            source ?? Substitute.For<IBackgroundObligationCalculationSource>(),
+            metrics ?? Substitute.For<IObligationComparisonMetrics>(),
             Options.Create(
                 new AnalyticsAuditEventConsumerOptions
                 {
@@ -276,6 +516,53 @@ public class AnalyticsAuditEventConsumerTests
 
         return message;
     }
+
+    private static string CalculationBody(Guid organisationId, int year, bool hasEvents = false) =>
+        System.Text.Json.JsonSerializer.Serialize(
+            new
+            {
+                entity = "obligation_calculation",
+                after = new
+                {
+                    id = "65f1f6570bb08052a8a27c01",
+                    version = 1,
+                    schemaVersion = "v1.0",
+                    submitterOrganisationId = organisationId,
+                    submitterType = "ComplianceScheme",
+                    obligationYear = year,
+                    calculatedOn = "2026-01-02T03:04:05Z",
+                    producers = new[]
+                    {
+                        new
+                        {
+                            producerOrganisationId = Guid.NewGuid(),
+                            daysObligated = 365,
+                            events = hasEvents
+                                ? new object[]
+                                {
+                                    new
+                                    {
+                                        code = 2,
+                                        action = "Joined",
+                                        date = "2026-01-01",
+                                    },
+                                }
+                                : [],
+                            materials = new[]
+                            {
+                                new
+                                {
+                                    materialCode = "PL",
+                                    inputKilograms = 10000,
+                                    inputTonnes = 10,
+                                    obligationTonnes = 5,
+                                },
+                            },
+                        },
+                    },
+                },
+            }
+        );
 
     private static string Body(string eventId = EventId, string entityId = EntityId) =>
         $$"""

@@ -1,6 +1,7 @@
 using AutoFixture;
 using AwesomeAssertions;
 using Defra.WasteObligations.Api.Data.Entities;
+using Defra.WasteObligations.Api.Services.WastePackaging;
 using Defra.WasteObligations.Testing.Fixtures.Entities;
 using MongoDB.Bson;
 using MongoDB.Bson.Serialization;
@@ -110,6 +111,60 @@ public class ObligationCalculationTests
         };
 
         incoming.RequiresNewVersion(current).Should().BeTrue();
+    }
+
+    [Theory]
+    [InlineData("days")]
+    [InlineData("added")]
+    [InlineData("removed")]
+    [InlineData("code")]
+    [InlineData("action")]
+    [InlineData("date")]
+    [InlineData("duplicate")]
+    public void RequiresNewVersion_WhenRetainedInputsChangeWithSameTonnes_ShouldBeTrue(string change)
+    {
+        var current = ObligationCalculationFixture.Default().Create();
+        var retained = new ProducerObligationEvent
+        {
+            Code = 2,
+            Action = EventAction.Left,
+            Date = new DateOnly(2025, 7, 1),
+        };
+        var producer = current.Producers[0] with { DaysObligated = 365, Events = [retained] };
+        current = current with { Producers = [producer, .. current.Producers.Skip(1)] };
+        var changed = change switch
+        {
+            "days" => producer with { DaysObligated = 364 },
+            "added" => producer with { Events = [retained, retained with { Code = 3 }] },
+            "removed" => producer with { Events = [] },
+            "code" => producer with { Events = [retained with { Code = 3 }] },
+            "action" => producer with { Events = [retained with { Action = EventAction.Joined }] },
+            "date" => producer with { Events = [retained with { Date = retained.Date.AddDays(1) }] },
+            _ => producer with { Events = [retained, retained] },
+        };
+        var incoming = current with { Producers = [changed, .. current.Producers.Skip(1)] };
+
+        incoming.RequiresNewVersion(current).Should().BeTrue();
+    }
+
+    [Fact]
+    public void RequiresNewVersion_WhenRetainedEventMultisetIsReordered_ShouldBeFalse()
+    {
+        var current = ObligationCalculationFixture.Default().Create();
+        var retained = new ProducerObligationEvent
+        {
+            Code = 2,
+            Action = EventAction.Left,
+            Date = new DateOnly(2025, 7, 1),
+        };
+        var producer = current.Producers[0] with { Events = [retained, retained, retained with { Code = 3 }] };
+        current = current with { Producers = [producer, .. current.Producers.Skip(1)] };
+        var incoming = current with
+        {
+            Producers = [producer with { Events = producer.Events.Reverse().ToArray() }, .. current.Producers.Skip(1)],
+        };
+
+        incoming.RequiresNewVersion(current).Should().BeFalse();
     }
 
     private static ObligationCalculation WithOlderSchemaVersion(ObligationCalculation calculation)

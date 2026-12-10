@@ -65,6 +65,8 @@ Delivery follows the shared [capture and delivery](analytics-events.md#capture-a
     "producers": [
       {
         "producerOrganisationId": "c2a4e6f8-1b3d-4f5a-8c7e-9d0b1a2c3e02",
+        "daysObligated": 365,
+        "events": [],
         "materials": [
           { "materialCode": "GL", "inputKilograms": 3000, "inputTonnes": 3, "obligationTonnes": 1 },
           { "materialCode": "GR", "inputKilograms": 3000, "inputTonnes": 3, "obligationTonnes": 2 }
@@ -104,6 +106,8 @@ Delivery follows the shared [capture and delivery](analytics-events.md#capture-a
     "producers": [
       {
         "producerOrganisationId": "c2a4e6f8-1b3d-4f5a-8c7e-9d0b1a2c3e02",
+        "daysObligated": 365,
+        "events": [],
         "materials": [
           { "materialCode": "GL", "inputKilograms": 3000, "inputTonnes": 3, "obligationTonnes": 1 },
           { "materialCode": "GR", "inputKilograms": 3000, "inputTonnes": 3, "obligationTonnes": 2 }
@@ -122,6 +126,8 @@ Delivery follows the shared [capture and delivery](analytics-events.md#capture-a
     "producers": [
       {
         "producerOrganisationId": "c2a4e6f8-1b3d-4f5a-8c7e-9d0b1a2c3e02",
+        "daysObligated": 365,
+        "events": [],
         "materials": [
           { "materialCode": "GL", "inputKilograms": 4000, "inputTonnes": 4, "obligationTonnes": 3 },
           { "materialCode": "GR", "inputKilograms": 4000, "inputTonnes": 4, "obligationTonnes": 3 }

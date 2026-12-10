@@ -7,6 +7,7 @@ using Defra.WasteObligations.Api.Services.ObligationCalculations;
 using Defra.WasteObligations.Api.Services.WastePackaging;
 using Defra.WasteObligations.Api.Utils.Metrics;
 using Defra.WasteObligations.Testing;
+using Defra.WasteObligations.Testing.Extensions.WireMock;
 using Defra.WasteObligations.Testing.Fixtures.Entities;
 using Defra.WasteObligations.Testing.Fixtures.WastePackaging;
 using Microsoft.Extensions.Logging;
@@ -67,6 +68,202 @@ public class PackagingCalculationTests : IntegrationTestBase
         firstShared.ObligationTonnes.Should().Be(6);
         secondShared.InputKilograms.Should().Be(20_000);
         secondShared.ObligationTonnes.Should().Be(12);
+    }
+
+    [Theory]
+    [InlineData(2)]
+    [InlineData(3)]
+    public async Task Process_NullJoinDateFromPackagingResponse_SavesFullYearCalculation(int code)
+    {
+        await WireMockContext.WireMockAdminApi.StubWastePackagingRequest(
+            2024,
+            new PackagingResponse
+            {
+                Items =
+                [
+                    new ApprovedSubmission
+                    {
+                        SubmitterOrganisationId = SubmitterId,
+                        SubmitterType = ObligationSubmitterType.DirectRegistrant,
+                        Producers =
+                        [
+                            Producer(SubmitterId, 100_000) with
+                            {
+                                Events =
+                                [
+                                    new LeaverJoinerEvent
+                                    {
+                                        Code = code,
+                                        Action = EventAction.Joined,
+                                        Date = null,
+                                    },
+                                ],
+                            },
+                        ],
+                    },
+                ],
+            }
+        );
+        using var httpClient = new HttpClient { BaseAddress = new Uri("http://localhost:9090") };
+        var source = new WastePackagingService(httpClient);
+        var received = await source.Read(2024, TestContext.Current.CancellationToken);
+        received
+            .Items.Should()
+            .ContainSingle()
+            .Which.Producers.Should()
+            .ContainSingle()
+            .Which.Events.Should()
+            .ContainSingle()
+            .Which.Date.Should()
+            .BeNull();
+        var instruction = ObligationCalculationInstructionFixture.Default().With(x => x.ObligationYear, 2025).Create();
+
+        await Processor(source).Process(instruction, TestContext.Current.CancellationToken);
+
+        var saved = await Read(SubmitterId, 2025);
+        saved.SubmitterOrganisationId.Should().Be(SubmitterId);
+        var producer = saved.Producers.Should().ContainSingle().Which;
+        producer.ProducerOrganisationId.Should().Be(SubmitterId);
+        producer.DaysObligated.Should().Be(365);
+        producer.Events.Should().BeEmpty();
+        producer.Materials.Should().ContainSingle().Which.ObligationTonnes.Should().Be(55);
+        _logger.Entries.Should().NotContain(x => x.Level == LogLevel.Error);
+    }
+
+    [Fact]
+    public async Task Process_EmptyProviderEvents_SavesFullYearCalculation()
+    {
+        var submission = new ApprovedSubmission
+        {
+            SubmitterOrganisationId = SubmitterId,
+            SubmitterType = ObligationSubmitterType.DirectRegistrant,
+            Producers = [Producer(SubmitterId, 100_000) with { Events = [] }],
+        };
+        var instruction = ObligationCalculationInstructionFixture.Default().With(x => x.ObligationYear, 2025).Create();
+
+        await Processor(SourceForYear(2024, submission)).Process(instruction, TestContext.Current.CancellationToken);
+
+        var producer = (await Read(SubmitterId, 2025)).Producers.Should().ContainSingle().Which;
+        producer.DaysObligated.Should().Be(365);
+        producer.Events.Should().BeEmpty();
+        producer.Materials.Should().ContainSingle().Which.ObligationTonnes.Should().Be(55);
+    }
+
+    [Fact]
+    public async Task Process_Code02DirectRegistrant_SavesProratedObligationAgainstSubmitterProducer()
+    {
+        var submission = new ApprovedSubmission
+        {
+            SubmitterOrganisationId = SubmitterId,
+            SubmitterType = ObligationSubmitterType.DirectRegistrant,
+            Producers =
+            [
+                Producer(SubmitterId, 100_000) with
+                {
+                    Events =
+                    [
+                        new()
+                        {
+                            Code = 2,
+                            Action = EventAction.Joined,
+                            Date = new DateOnly(2025, 7, 2),
+                        },
+                    ],
+                },
+            ],
+        };
+        var instruction = ObligationCalculationInstructionFixture.Default().With(x => x.ObligationYear, 2025).Create();
+
+        await Processor(SourceForYear(2024, submission)).Process(instruction, TestContext.Current.CancellationToken);
+
+        var saved = await Read(SubmitterId, 2025);
+        saved.SubmitterOrganisationId.Should().Be(SubmitterId);
+        saved.SubmitterType.Should().Be(ObligationSubmitterType.DirectRegistrant);
+        var producer = saved.Producers.Should().ContainSingle().Which;
+        producer.ProducerOrganisationId.Should().Be(SubmitterId);
+        producer.DaysObligated.Should().Be(183);
+        producer
+            .Materials.Should()
+            .ContainSingle()
+            .Which.Should()
+            .BeEquivalentTo(
+                new
+                {
+                    MaterialCode = "PL",
+                    InputKilograms = 100_000L,
+                    InputTonnes = 100L,
+                    ObligationTonnes = 28L,
+                }
+            );
+    }
+
+    [Fact]
+    public async Task Process_Code03Group_SavesHoldingAndSubsidiaryResults()
+    {
+        var subsidiaryId = Guid.NewGuid();
+        var submission = new ApprovedSubmission
+        {
+            SubmitterOrganisationId = SubmitterId,
+            SubmitterType = ObligationSubmitterType.DirectRegistrant,
+            Producers =
+            [
+                Producer(SubmitterId, 40_000),
+                Producer(subsidiaryId, 70_000) with
+                {
+                    Events =
+                    [
+                        new()
+                        {
+                            Code = 3,
+                            Action = EventAction.Joined,
+                            Date = new DateOnly(2025, 7, 2),
+                        },
+                    ],
+                },
+            ],
+        };
+        var instruction = ObligationCalculationInstructionFixture.Default().With(x => x.ObligationYear, 2025).Create();
+
+        await Processor(SourceForYear(2024, submission)).Process(instruction, TestContext.Current.CancellationToken);
+
+        var saved = await Read(SubmitterId, 2025);
+        saved.SubmitterOrganisationId.Should().Be(SubmitterId);
+        saved.SubmitterType.Should().Be(ObligationSubmitterType.DirectRegistrant);
+        saved
+            .Producers.Select(x => x.ProducerOrganisationId)
+            .Should()
+            .BeEquivalentTo(new[] { SubmitterId, subsidiaryId });
+        var holding = saved.Producers.Single(x => x.ProducerOrganisationId == SubmitterId);
+        holding.DaysObligated.Should().Be(365);
+        holding
+            .Materials.Should()
+            .ContainSingle()
+            .Which.Should()
+            .BeEquivalentTo(
+                new
+                {
+                    MaterialCode = "PL",
+                    InputKilograms = 40_000L,
+                    InputTonnes = 40L,
+                    ObligationTonnes = 22L,
+                }
+            );
+        var subsidiary = saved.Producers.Single(x => x.ProducerOrganisationId == subsidiaryId);
+        subsidiary.DaysObligated.Should().Be(183);
+        subsidiary
+            .Materials.Should()
+            .ContainSingle()
+            .Which.Should()
+            .BeEquivalentTo(
+                new
+                {
+                    MaterialCode = "PL",
+                    InputKilograms = 70_000L,
+                    InputTonnes = 70L,
+                    ObligationTonnes = 20L,
+                }
+            );
+        saved.Producers.SelectMany(x => x.Materials).Sum(x => x.ObligationTonnes).Should().Be(42);
     }
 
     [Fact]
@@ -313,8 +510,10 @@ public class PackagingCalculationTests : IntegrationTestBase
         (await Read(laterId)).ObligationYear.Should().Be(2026);
     }
 
-    [Fact]
-    public async Task Process_WhenCalculationFails_ShouldPreservePreviousAndContinue()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Process_WhenCalculationFails_ShouldPreservePreviousAndContinue(bool multipleJoins)
     {
         await Processor(
                 Source(ApprovedSubmissionFixture.Default().With(x => x.SubmitterOrganisationId, SubmitterId).Create())
@@ -333,8 +532,32 @@ public class PackagingCalculationTests : IntegrationTestBase
                     ProducerPackagingFixture
                         .Default()
                         .With(
-                            x => x.Materials,
-                            [MaterialWeightFixture.Default().With(x => x.MaterialCode, "INVALID").Create()]
+                            x => x.Events,
+                            multipleJoins
+                                ?
+                                [
+                                    new LeaverJoinerEvent
+                                    {
+                                        Code = 2,
+                                        Action = EventAction.Joined,
+                                        Date = new DateOnly(2026, 7, 1),
+                                    },
+                                    new LeaverJoinerEvent
+                                    {
+                                        Code = 3,
+                                        Action = EventAction.Joined,
+                                        Date = new DateOnly(2026, 8, 1),
+                                    },
+                                ]
+                                :
+                                [
+                                    new LeaverJoinerEvent
+                                    {
+                                        Code = 2,
+                                        Action = EventAction.Joined,
+                                        Date = new DateOnly(2025, 11, 12),
+                                    },
+                                ]
                         )
                         .Create(),
                 ]

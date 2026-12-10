@@ -22,6 +22,7 @@ public static class ObligationCalculationFixture
                     new()
                     {
                         ProducerOrganisationId = Guid.NewGuid(),
+                        DaysObligated = 365,
                         Materials =
                         [
                             new()
@@ -50,6 +51,7 @@ public static class ObligationCalculationFixture
                     new()
                     {
                         ProducerOrganisationId = Guid.NewGuid(),
+                        DaysObligated = 365,
                         Materials =
                         [
                             new()

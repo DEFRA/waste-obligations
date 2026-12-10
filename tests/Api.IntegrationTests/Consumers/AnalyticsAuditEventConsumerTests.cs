@@ -6,9 +6,12 @@ using Amazon.SQS;
 using Amazon.SQS.Model;
 using AwesomeAssertions;
 using Defra.WasteObligations.Api.Consumers;
+using Defra.WasteObligations.Api.Services.PrnCommonBackend;
+using Defra.WasteObligations.Api.Utils.Metrics;
 using Defra.WasteObligations.Testing;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using NSubstitute;
 
 namespace Defra.WasteObligations.Api.IntegrationTests.Consumers;
 
@@ -112,6 +115,8 @@ public class AnalyticsAuditEventConsumerTests : IntegrationTestBase
     ) =>
         new(
             sqsClient,
+            Substitute.For<IBackgroundObligationCalculationSource>(),
+            Substitute.For<IObligationComparisonMetrics>(),
             Options.Create(
                 new AnalyticsAuditEventConsumerOptions
                 {

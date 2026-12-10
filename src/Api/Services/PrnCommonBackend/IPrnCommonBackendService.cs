@@ -2,6 +2,12 @@ namespace Defra.WasteObligations.Api.Services.PrnCommonBackend;
 
 public interface IPrnCommonBackendService : IOrganisationObligationSource
 {
+    Task<IReadOnlyList<ObligationCalculationResponse>> ReadObligationCalculations(
+        Guid organisationId,
+        int year,
+        CancellationToken cancellationToken
+    );
+
     Task<PrnData?> ReadPrn(Guid organisationId, string prnId, CancellationToken cancellationToken);
 
     Task<PrnSearchResponse> SearchPrns(

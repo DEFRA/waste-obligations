@@ -3,6 +3,7 @@ using AwesomeAssertions;
 using Defra.WasteObligations.Api.Data;
 using Defra.WasteObligations.Api.Data.Entities;
 using Defra.WasteObligations.Api.Services.ObligationCalculations;
+using Defra.WasteObligations.Api.Services.WastePackaging;
 using Defra.WasteObligations.AuditEvents;
 using Defra.WasteObligations.AuditEvents.Entities;
 using Defra.WasteObligations.AuditEvents.Logging;
@@ -20,6 +21,44 @@ public class ObligationCalculationServiceTests : IntegrationTestBase
 {
     private static readonly int[] s_createdVersions = [1];
     private static readonly int[] s_createdAndUpdatedVersions = [1, 2];
+
+    [Fact]
+    public async Task SaveWithOutcome_WhenRetainedInputsChange_ShouldVersionAndRoundTripEvents()
+    {
+        var subject = Subject();
+        var input = Calculation();
+        var retained = new ProducerObligationEvent
+        {
+            Code = 2,
+            Action = EventAction.Left,
+            Date = new DateOnly(2026, 7, 1),
+        };
+        var producer = input.Producers[0] with { DaysObligated = 365, Events = [retained] };
+        input = input with { Producers = [producer, .. input.Producers.Skip(1)] };
+        var created = await subject.SaveWithOutcome(input, TestContext.Current.CancellationToken);
+        var changedDays = input with
+        {
+            Producers = [producer with { DaysObligated = 364 }, .. input.Producers.Skip(1)],
+        };
+        var updated = await subject.SaveWithOutcome(changedDays, TestContext.Current.CancellationToken);
+        var duplicate = changedDays with
+        {
+            Producers = [changedDays.Producers[0] with { Events = [retained, retained] }, .. input.Producers.Skip(1)],
+        };
+        var updatedAgain = await subject.SaveWithOutcome(duplicate, TestContext.Current.CancellationToken);
+        var replay = await subject.SaveWithOutcome(duplicate, TestContext.Current.CancellationToken);
+
+        created.Outcome.Should().Be(CalculationSaveOutcome.Created);
+        updated.Outcome.Should().Be(CalculationSaveOutcome.Updated);
+        updatedAgain.Outcome.Should().Be(CalculationSaveOutcome.Updated);
+        replay.Outcome.Should().Be(CalculationSaveOutcome.Unchanged);
+        var stored = await Current
+            .Find(x => x.Id == created.Calculation.Id)
+            .SingleAsync(TestContext.Current.CancellationToken);
+        stored.Producers[0].Events.Should().BeEquivalentTo(new[] { retained, retained });
+        stored.Producers[0].DaysObligated.Should().Be(364);
+        (await Events()).Should().HaveCount(3);
+    }
 
     [Fact]
     public async Task SaveWithOutcome_ShouldReportCommittedWritesAndEquivalentReplay()
