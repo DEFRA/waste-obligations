@@ -29,9 +29,14 @@ public record ComplianceDeclaration
     public bool IsRegulation43Compliant { get; init; }
     public decimal? ObligationCoveragePercentage { get; init; }
 
-    public ComplianceDeclaration Submit(User user, DateTime timestamp)
+    public ComplianceDeclaration Submit(User user, DateTime timestamp, int currentObligationYear)
     {
         GuardTimestamp(timestamp);
+
+        if (ObligationYear < currentObligationYear)
+            throw new EntityException(
+                $"Cannot submit a compliance declaration for locked obligation year {ObligationYear}"
+            );
 
         return this with
         {

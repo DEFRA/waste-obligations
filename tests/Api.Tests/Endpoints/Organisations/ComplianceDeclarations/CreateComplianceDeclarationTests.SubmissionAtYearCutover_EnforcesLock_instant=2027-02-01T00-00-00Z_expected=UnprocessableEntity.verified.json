@@ -1,0 +1,7 @@
+{
+  "type": "https://tools.ietf.org/html/rfc4918#section-11.2",
+  "title": "Entity state conflict",
+  "status": 422,
+  "detail": "Cannot submit a compliance declaration for locked obligation year 2026",
+  "traceId": "{Scrubbed}"
+}

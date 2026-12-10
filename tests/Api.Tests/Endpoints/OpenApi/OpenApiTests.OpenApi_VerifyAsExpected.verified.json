@@ -287,7 +287,7 @@
           "PRNs"
         ],
         "summary": "Update the status of several PRNs",
-        "description": "Accept or reject several PRNs by PRN ID in one request. The PRN common backend applies the update to every PRN or to none: if any PRN is not found, or any PRN's current status is a different accepted or rejected status, no PRN is updated. A PRN already in the requested status is updated again. obligationYear may only be given when accepting; it is recorded as the year each PRN counts towards, as sent: the caller is responsible for choosing the right year. When it is given, every PRN must still be awaiting acceptance (409 otherwise).",
+        "description": "Accept or reject several PRNs by PRN ID in one request. The PRN common backend applies the batch atomically: if any PRN fails validation, none are updated. A PRN already in the requested status with an unchanged year is a no-op, subject to the expected-status check. An accepted PRN cannot be accepted into a different year. obligationYear may only be given when accepting; when it is given, every PRN must still be awaiting acceptance (409 otherwise). The common backend can return 422 for year validation; this API currently returns 500 for that failure.",
         "operationId": "UpdateOrganisationPrns",
         "parameters": [
           {
@@ -623,6 +623,16 @@
           },
           "404": {
             "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
             "content": {
               "application/problem+json": {
                 "schema": {

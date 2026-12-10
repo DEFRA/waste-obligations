@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using AutoFixture;
 using AwesomeAssertions;
+using Defra.WasteObligations.Api.Services;
 using Defra.WasteObligations.Testing.Authentication;
 using Defra.WasteObligations.Testing.Extensions.WireMock;
 using Defra.WasteObligations.Testing.Fixtures.Dtos;
@@ -28,7 +29,13 @@ public class DeleteComplianceDeclarationTests : IntegrationTestBase
 
         var createResponse = await client.PostAsJsonAsync(
             Testing.Endpoints.Organisations.ComplianceDeclarations.Create(organisationId),
-            CreateComplianceDeclarationRequestFixture.DirectProducer(organisationId).Create(),
+            CreateComplianceDeclarationRequestFixture
+                .DirectProducer(organisationId)
+                .With(
+                    x => x.ObligationYear,
+                    CurrentObligationYearProvider.GetCurrentObligationYear(DateTimeOffset.UtcNow)
+                )
+                .Create(),
             TestContext.Current.CancellationToken
         );
 
