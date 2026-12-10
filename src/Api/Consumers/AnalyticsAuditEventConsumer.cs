@@ -136,6 +136,7 @@ public class AnalyticsAuditEventConsumer(
                 comparisons.Count == 0 || comparisons.Any(x => x.CurrentTonnes is null || x.LegacyTonnes is null);
             if (incomplete)
             {
+                comparisonMetrics.RecordIncompleteReason(ObligationComparisonIncompleteReason.MissingMaterialData);
                 logger.LogInformation(
                     "Obligation calculation comparison incomplete for submitter {SubmitterId}, year {ObligationYear}, version {CalculationVersion}; CDP calculated {CdpCalculatedOn:O}, latest Azure calculated {AzureCalculatedOn:O}",
                     calculation.SubmitterOrganisationId,
@@ -156,6 +157,7 @@ public class AnalyticsAuditEventConsumer(
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
             comparisonMetrics.Record(ObligationComparisonOutcome.Incomplete, hasRetainedEvents, submitterType);
+            comparisonMetrics.RecordIncompleteReason(ObligationComparisonIncompleteReason.ProcessingFailure);
             throw;
         }
     }

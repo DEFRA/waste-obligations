@@ -10,6 +10,27 @@ namespace Defra.WasteObligations.Api.Tests.Utils.Metrics;
 public class ObligationComparisonMetricsTests
 {
     [Fact]
+    public void RecordIncompleteReason_EmitsBoundedReason()
+    {
+        using var measurements = new TestMetricCollector<long>(
+            ApiMetrics.MeterName,
+            ApiMetrics.Names.ObligationCalculationComparisonIncompleteReason
+        );
+        using var services = new ServiceCollection().AddMetrics().BuildServiceProvider();
+        var subject = new ObligationComparisonMetrics(services.GetRequiredService<IMeterFactory>());
+
+        subject.RecordIncompleteReason(ObligationComparisonIncompleteReason.MissingMaterialData);
+        subject.RecordIncompleteReason(ObligationComparisonIncompleteReason.ProcessingFailure);
+
+        var samples = measurements.GetMeasurementSnapshot();
+        samples
+            .Select(x => x.Tags[ApiMetrics.Tags.Outcome])
+            .Should()
+            .Equal("missing_material_data", "processing_failure");
+        samples.Should().OnlyContain(x => x.Value == 1 && x.Tags.Count == 1);
+    }
+
+    [Fact]
     public void Record_EmitsCountWithBoundedDimensions()
     {
         using var measurements = new TestMetricCollector<long>(

@@ -63,6 +63,7 @@ public class AnalyticsAuditEventConsumerTests
         metrics
             .Received(1)
             .Record(ObligationComparisonOutcome.Incomplete, false, ObligationSubmitterType.ComplianceScheme);
+        metrics.Received(1).RecordIncompleteReason(ObligationComparisonIncompleteReason.MissingMaterialData);
         var comparisonLogs = logger
             .Messages.Where(x =>
                 x.Contains("Obligation calculation difference")
@@ -245,6 +246,7 @@ public class AnalyticsAuditEventConsumerTests
         metrics
             .Received(1)
             .Record(ObligationComparisonOutcome.Incomplete, false, ObligationSubmitterType.ComplianceScheme);
+        metrics.Received(1).RecordIncompleteReason(ObligationComparisonIncompleteReason.ProcessingFailure);
         await sqsClient
             .DidNotReceive()
             .DeleteMessageAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>());

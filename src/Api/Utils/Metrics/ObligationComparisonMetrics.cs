@@ -9,6 +9,23 @@ public sealed class ObligationComparisonMetrics(IMeterFactory factory) : IObliga
     private readonly Counter<long> _comparisons = factory
         .Create(Metrics.MeterName)
         .CreateCounter<long>(Metrics.Names.ObligationCalculationComparisonOutcome, nameof(Unit.COUNT));
+    private readonly Counter<long> _incompleteReasons = factory
+        .Create(Metrics.MeterName)
+        .CreateCounter<long>(Metrics.Names.ObligationCalculationComparisonIncompleteReason, nameof(Unit.COUNT));
+
+    public void RecordIncompleteReason(ObligationComparisonIncompleteReason reason) =>
+        _incompleteReasons.Add(
+            1,
+            new KeyValuePair<string, object?>(
+                Metrics.Tags.Outcome,
+                reason switch
+                {
+                    ObligationComparisonIncompleteReason.MissingMaterialData => "missing_material_data",
+                    ObligationComparisonIncompleteReason.ProcessingFailure => "processing_failure",
+                    _ => throw new ArgumentOutOfRangeException(nameof(reason)),
+                }
+            )
+        );
 
     public void Record(
         ObligationComparisonOutcome outcome,
