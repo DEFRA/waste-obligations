@@ -10,6 +10,17 @@ namespace Defra.WasteObligations.Api.Tests.Utils.Metrics;
 public class ObligationComparisonMetricsTests
 {
     [Fact]
+    public void RecordIncompleteReason_WhenReasonIsUnknown_RejectsIt()
+    {
+        using var services = new ServiceCollection().AddMetrics().BuildServiceProvider();
+        var subject = new ObligationComparisonMetrics(services.GetRequiredService<IMeterFactory>());
+
+        var act = () => subject.RecordIncompleteReason((ObligationComparisonIncompleteReason)999);
+
+        act.Should().Throw<ArgumentOutOfRangeException>().WithParameterName("reason");
+    }
+
+    [Fact]
     public void RecordIncompleteReason_EmitsBoundedReason()
     {
         using var measurements = new TestMetricCollector<long>(
