@@ -10,6 +10,9 @@ public static class Metrics
     public static class Names
     {
         public const string ObligationCalculationComparisonOutcome = nameof(ObligationCalculationComparisonOutcome);
+        public const string ObligationCalculationComparisonIncompleteReason = nameof(
+            ObligationCalculationComparisonIncompleteReason
+        );
         public const string ObligationCalculationSubmitterOutcome = nameof(ObligationCalculationSubmitterOutcome);
         public const string ObligationCalculationInstructionOutcome = nameof(ObligationCalculationInstructionOutcome);
         public const string ObligationCalculationPackagingFetchDuration = nameof(
