@@ -171,7 +171,8 @@ public static class PrnCommonBackendExtensions
             .UsingGet()
             .WithPath("/api/v1/prn/search")
             .WithParam("page", search.Page.ToString())
-            .WithParam("pageSize", search.PageSize.ToString());
+            .WithParam("pageSize", search.PageSize.ToString())
+            .WithParam("includeTypeAhead", "false");
 
         if (search.SortBy is not null)
             request = request.WithParam("sortBy", search.SortBy);
@@ -212,6 +213,7 @@ public static class PrnCommonBackendExtensions
         {
             ExactParam("page", search.Page.ToString()),
             ExactParam("pageSize", search.PageSize.ToString()),
+            ExactParam("includeTypeAhead", "false"),
         };
 
         if (search.SortBy is not null)

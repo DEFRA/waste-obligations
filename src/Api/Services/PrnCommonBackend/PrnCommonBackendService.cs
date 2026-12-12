@@ -100,6 +100,7 @@ public class PrnCommonBackendService(HttpClient httpClient, ILogger<PrnCommonBac
             {
                 ["page"] = search.Page.ToString(CultureInfo.InvariantCulture),
                 ["pageSize"] = search.PageSize.ToString(CultureInfo.InvariantCulture),
+                ["includeTypeAhead"] = "false",
                 ["search"] = search.Search,
                 ["filterBy"] = search.FilterBy,
                 ["sortBy"] = search.SortBy,
