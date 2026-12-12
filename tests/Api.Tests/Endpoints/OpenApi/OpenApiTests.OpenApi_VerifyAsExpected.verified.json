@@ -499,9 +499,9 @@
           {
             "name": "pageSize",
             "in": "query",
-            "description": "Number of items per page, defaults to 20 if not specified, max of 100",
+            "description": "Items per page. Defaults to 20. Maximum 100, or 500 with obligationYear.",
             "schema": {
-              "maximum": 100,
+              "maximum": 500,
               "minimum": 1,
               "pattern": "^-?(?:0|[1-9]\\d*)$",
               "type": [

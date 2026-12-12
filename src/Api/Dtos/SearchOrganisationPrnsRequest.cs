@@ -50,9 +50,9 @@ public record SearchOrganisationPrnsRequest : IValidatableObject
     [Minimum(1)]
     public int? Page { get; init; }
 
-    [Description("Number of items per page, defaults to 20 if not specified, max of 100")]
+    [Description("Items per page. Defaults to 20. Maximum 100, or 500 with obligationYear.")]
     [FromQuery(Name = "pageSize")]
-    [Range(1, 100)]
+    [Range(1, 500)]
     public int? PageSize { get; init; }
 
     public int EffectivePage => Page ?? 1;
@@ -66,6 +66,11 @@ public record SearchOrganisationPrnsRequest : IValidatableObject
 
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
     {
+        if (PageSize > 100 && ObligationYear is null)
+        {
+            yield return new ValidationResult("Page sizes above 100 require obligationYear", [nameof(PageSize)]);
+        }
+
         if (Material is not null && ParsedStatus() != OrganisationPrnStatus.AwaitingAcceptance)
         {
             yield return new ValidationResult(
