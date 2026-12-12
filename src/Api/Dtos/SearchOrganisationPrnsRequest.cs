@@ -31,8 +31,19 @@ public record SearchOrganisationPrnsRequest : IValidatableObject
         "Only PRNs that can be accepted into this year at the current date. Only supported together with status=AwaitingAcceptance"
     )]
     [FromQuery(Name = "acceptableIntoYear")]
-    [Range(ObligationYear.Minimum, ObligationYear.Maximum)]
+    [Range(
+        global::Defra.WasteObligations.Api.Dtos.ObligationYear.Minimum,
+        global::Defra.WasteObligations.Api.Dtos.ObligationYear.Maximum
+    )]
     public int? AcceptableIntoYear { get; init; }
+
+    [Description("Only PRNs assigned to this obligation year, in any status")]
+    [FromQuery(Name = "obligationYear")]
+    [Range(
+        global::Defra.WasteObligations.Api.Dtos.ObligationYear.Minimum,
+        global::Defra.WasteObligations.Api.Dtos.ObligationYear.Maximum
+    )]
+    public int? ObligationYear { get; init; }
 
     [Description("Page number (1-based), defaults to 1 if not specified")]
     [FromQuery(Name = "page")]

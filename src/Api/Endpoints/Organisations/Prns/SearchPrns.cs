@@ -46,6 +46,7 @@ public static class SearchPrns
                 FilterBy = ToFilterBy(request.ParsedStatus(), request.ParsedMaterial()),
                 SortBy = ToSortBy(request.ParsedSort()),
                 AcceptableIntoYear = request.AcceptableIntoYear,
+                ObligationYear = request.ObligationYear,
             },
             cancellationToken
         );

@@ -26,6 +26,53 @@ public class SearchPrnsTests(ApiWebApplicationFactory factory, ITestOutputHelper
     }
 
     [Fact]
+    public async Task WhenExactObligationYearSpecified_ShouldForwardWithoutStatusRestriction()
+    {
+        StubSearchResponse([], 0);
+        var client = CreateClient(testUser: TestUser.ReadOnly);
+        var response = await client.GetAsync(
+            Testing.Endpoints.Organisations.Prns.Search(
+                FakeWasteOrganisationsService.OrganisationId,
+                EndpointQuery.New.Where(EndpointFilter.ObligationYear(2025))
+            ),
+            TestContext.Current.CancellationToken
+        );
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        await VerifyJson(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        await PrnCommonBackendService
+            .Received(1)
+            .SearchPrns(
+                FakeWasteOrganisationsService.OrganisationId,
+                Arg.Is<PrnSearchRequest>(x =>
+                    x.ObligationYear == 2025 && x.AcceptableIntoYear == null && x.FilterBy == null
+                ),
+                Arg.Any<CancellationToken>()
+            );
+    }
+
+    [Theory]
+    [InlineData(2022)]
+    [InlineData(2051)]
+    public async Task Validation_WhenExactObligationYearOutOfRange_ShouldBeBadRequest(int year)
+    {
+        var client = CreateClient(testUser: TestUser.ReadOnly);
+        var response = await client.GetAsync(
+            Testing.Endpoints.Organisations.Prns.Search(
+                FakeWasteOrganisationsService.OrganisationId,
+                EndpointQuery.New.Where(EndpointFilter.ObligationYear(year))
+            ),
+            TestContext.Current.CancellationToken
+        );
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        await VerifyJson(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        await PrnCommonBackendService
+            .DidNotReceive()
+            .SearchPrns(Arg.Any<Guid>(), Arg.Any<PrnSearchRequest>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
     public async Task WhenValid_ShouldReturnPrnsPaged()
     {
         var prn = PrnDataFixture
@@ -334,7 +381,7 @@ public class SearchPrnsTests(ApiWebApplicationFactory factory, ITestOutputHelper
             .Received(1)
             .SearchPrns(
                 FakeWasteOrganisationsService.OrganisationId,
-                Arg.Is<PrnSearchRequest>(x => x.AcceptableIntoYear == null),
+                Arg.Is<PrnSearchRequest>(x => x.AcceptableIntoYear == null && x.ObligationYear == null),
                 Arg.Any<CancellationToken>()
             );
     }
