@@ -104,6 +104,7 @@ public class PrnCommonBackendService(HttpClient httpClient, ILogger<PrnCommonBac
                 ["filterBy"] = search.FilterBy,
                 ["sortBy"] = search.SortBy,
                 ["acceptableIntoYear"] = search.AcceptableIntoYear?.ToString(CultureInfo.InvariantCulture),
+                ["obligationYear"] = search.ObligationYear?.ToString(CultureInfo.InvariantCulture),
             }
         );
         var request = CreateOrganisationRequest(HttpMethod.Get, path, organisationId);

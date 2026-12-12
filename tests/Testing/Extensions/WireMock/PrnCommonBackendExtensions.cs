@@ -182,6 +182,9 @@ public static class PrnCommonBackendExtensions
         if (search.FilterBy is not null)
             request = request.WithParam("filterBy", search.FilterBy);
 
+        if (search.ObligationYear is { } obligationYear)
+            request = request.WithParam("obligationYear", obligationYear.ToString());
+
         if (search.AcceptableIntoYear is { } acceptableIntoYear)
             request = request.WithParam("acceptableIntoYear", acceptableIntoYear.ToString());
 
@@ -222,6 +225,9 @@ public static class PrnCommonBackendExtensions
 
         if (search.FilterBy is not null)
             parameters.Add(ExactParam("filterBy", search.FilterBy));
+
+        if (search.ObligationYear is { } obligationYear)
+            parameters.Add(ExactParam("obligationYear", obligationYear.ToString()));
 
         if (search.AcceptableIntoYear is { } acceptableIntoYear)
             parameters.Add(ExactParam("acceptableIntoYear", acceptableIntoYear.ToString()));
