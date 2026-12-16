@@ -45,7 +45,7 @@ public static class ServiceCollectionExtensions
             .AddResiliencePipeline(addResiliencePipeline, name);
 
         services
-            .AddHttpClient<IBackgroundObligationCalculationSource, PrnCommonBackendService>()
+            .AddHttpClient<IBackgroundObligationCalculationClient, PrnCommonBackendService>()
             .AddHttpMessageHandler(sp => sp.GetRequiredKeyedService<OAuth2Handler>(name))
             .AddCorrelationIdHandler()
             .ConfigurePrimaryHttpMessageHandler<ProxyHttpMessageHandler>()

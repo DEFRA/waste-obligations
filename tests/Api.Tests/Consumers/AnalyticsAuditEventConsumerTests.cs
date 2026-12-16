@@ -22,7 +22,7 @@ public class AnalyticsAuditEventConsumerTests
     {
         var organisationId = Guid.NewGuid();
         var metrics = Substitute.For<IObligationComparisonMetrics>();
-        var source = Substitute.For<IBackgroundObligationCalculationSource>();
+        var source = Substitute.For<IBackgroundObligationCalculationClient>();
         source
             .ReadObligationCalculations(organisationId, 2026, Arg.Any<CancellationToken>())
             .Returns(
@@ -87,7 +87,7 @@ public class AnalyticsAuditEventConsumerTests
     )
     {
         var organisationId = Guid.NewGuid();
-        var source = Substitute.For<IBackgroundObligationCalculationSource>();
+        var source = Substitute.For<IBackgroundObligationCalculationClient>();
         var records =
             legacyTonnes < 0
                 ? new List<ObligationCalculationResponse>()
@@ -122,14 +122,25 @@ public class AnalyticsAuditEventConsumerTests
         await deleted.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
         await subject.StopAsync(TestContext.Current.CancellationToken);
 
-        metrics.Received(1).Record(expected, hasEvents, ObligationSubmitterType.ComplianceScheme);
+        Received.InOrder(() =>
+        {
+            source.ReadObligationCalculations(organisationId, 2026, Arg.Any<CancellationToken>());
+            metrics.Record(expected, hasEvents, ObligationSubmitterType.ComplianceScheme);
+            source.SendObligationCalculation(
+                Arg.Is<ObligationCalculationPayload>(x =>
+                    x.SubmitterOrganisationId == organisationId && x.ObligationYear == 2026
+                ),
+                Arg.Any<CancellationToken>()
+            );
+            sqsClient.DeleteMessageAsync(QueueUrl, ReceiptHandle, Arg.Any<CancellationToken>());
+        });
     }
 
     [Fact]
     public async Task Start_WhenCalculationsDiffer_LogsMaterialValues()
     {
         var organisationId = Guid.NewGuid();
-        var source = Substitute.For<IBackgroundObligationCalculationSource>();
+        var source = Substitute.For<IBackgroundObligationCalculationClient>();
         source
             .ReadObligationCalculations(organisationId, 2026, Arg.Any<CancellationToken>())
             .Returns(
@@ -168,7 +179,7 @@ public class AnalyticsAuditEventConsumerTests
     public async Task Start_WhenCalculationPayloadIsIncomplete_DoesNotCallPrnOrDeleteMessage()
     {
         var metrics = Substitute.For<IObligationComparisonMetrics>();
-        var source = Substitute.For<IBackgroundObligationCalculationSource>();
+        var source = Substitute.For<IBackgroundObligationCalculationClient>();
         var sqsClient = Substitute.For<IAmazonSQS>();
         sqsClient
             .ReceiveMessageAsync(Arg.Any<ReceiveMessageRequest>(), Arg.Any<CancellationToken>())
@@ -194,7 +205,7 @@ public class AnalyticsAuditEventConsumerTests
     {
         var organisationId = Guid.NewGuid();
         const int year = 2026;
-        var source = Substitute.For<IBackgroundObligationCalculationSource>();
+        var source = Substitute.For<IBackgroundObligationCalculationClient>();
         var lookup = new TaskCompletionSource<IReadOnlyList<ObligationCalculationResponse>>(
             TaskCreationOptions.RunContinuationsAsynchronously
         );
@@ -228,7 +239,7 @@ public class AnalyticsAuditEventConsumerTests
     public async Task Start_WhenPrnLookupFails_DoesNotDeleteMessage()
     {
         var metrics = Substitute.For<IObligationComparisonMetrics>();
-        var source = Substitute.For<IBackgroundObligationCalculationSource>();
+        var source = Substitute.For<IBackgroundObligationCalculationClient>();
         source
             .ReadObligationCalculations(Arg.Any<Guid>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromException<IReadOnlyList<ObligationCalculationResponse>>(new HttpRequestException()));
@@ -247,6 +258,46 @@ public class AnalyticsAuditEventConsumerTests
             .Received(1)
             .Record(ObligationComparisonOutcome.Incomplete, false, ObligationSubmitterType.ComplianceScheme);
         metrics.Received(1).RecordIncompleteReason(ObligationComparisonIncompleteReason.ProcessingFailure);
+        await sqsClient
+            .DidNotReceive()
+            .DeleteMessageAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Start_WhenSendFails_LogsAndKeepsMessageWithoutRecordingAnotherComparison(bool timeout)
+    {
+        var metrics = Substitute.For<IObligationComparisonMetrics>();
+        var client = Substitute.For<IBackgroundObligationCalculationClient>();
+        client
+            .ReadObligationCalculations(Arg.Any<Guid>(), 2026, Arg.Any<CancellationToken>())
+            .Returns([
+                new ObligationCalculationResponse
+                {
+                    MaterialCode = "PL",
+                    SubmitterType = "ComplianceScheme",
+                    MaterialObligationValue = 5,
+                },
+            ]);
+        client
+            .SendObligationCalculation(Arg.Any<ObligationCalculationPayload>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromException(timeout ? new TaskCanceledException() : new HttpRequestException()));
+        var sqsClient = Substitute.For<IAmazonSQS>();
+        sqsClient
+            .ReceiveMessageAsync(Arg.Any<ReceiveMessageRequest>(), Arg.Any<CancellationToken>())
+            .Returns(MessageThenWait(CreateMessage(CalculationBody(Guid.NewGuid(), 2026))));
+        var logger = new RecordingLogger<AnalyticsAuditEventConsumer>();
+        var subject = CreateSubject(sqsClient, logger, source: client, metrics: metrics);
+
+        await subject.StartAsync(TestContext.Current.CancellationToken);
+        await WaitForLog(logger, "Analytics audit event consumption failed");
+        await subject.StopAsync(TestContext.Current.CancellationToken);
+
+        metrics
+            .Received(1)
+            .Record(ObligationComparisonOutcome.Matching, false, ObligationSubmitterType.ComplianceScheme);
+        metrics.DidNotReceive().RecordIncompleteReason(Arg.Any<ObligationComparisonIncompleteReason>());
         await sqsClient
             .DidNotReceive()
             .DeleteMessageAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>());
@@ -428,12 +479,12 @@ public class AnalyticsAuditEventConsumerTests
         ILogger<AnalyticsAuditEventConsumer> logger,
         bool processingEnabled = true,
         int pollIntervalSeconds = 1,
-        IBackgroundObligationCalculationSource? source = null,
+        IBackgroundObligationCalculationClient? source = null,
         IObligationComparisonMetrics? metrics = null
     ) =>
         new(
             sqsClient,
-            source ?? Substitute.For<IBackgroundObligationCalculationSource>(),
+            source ?? Substitute.For<IBackgroundObligationCalculationClient>(),
             metrics ?? Substitute.For<IObligationComparisonMetrics>(),
             Options.Create(
                 new AnalyticsAuditEventConsumerOptions

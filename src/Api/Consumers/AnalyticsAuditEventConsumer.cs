@@ -15,7 +15,7 @@ namespace Defra.WasteObligations.Api.Consumers;
 
 public class AnalyticsAuditEventConsumer(
     IAmazonSQS sqsClient,
-    IBackgroundObligationCalculationSource obligationCalculationSource,
+    IBackgroundObligationCalculationClient obligationCalculationClient,
     IObligationComparisonMetrics comparisonMetrics,
     IOptions<AnalyticsAuditEventConsumerOptions> options,
     ILogger<AnalyticsAuditEventConsumer> logger
@@ -67,7 +67,8 @@ public class AnalyticsAuditEventConsumer(
                     }
                 }
             }
-            catch (Exception exception) when (exception is not OperationCanceledException)
+            catch (Exception exception)
+                when (exception is not OperationCanceledException || !stoppingToken.IsCancellationRequested)
             {
                 logger.LogError(exception, "Analytics audit event consumption failed");
             }
@@ -105,12 +106,18 @@ public class AnalyticsAuditEventConsumer(
         if (calculation.SubmitterOrganisationId == Guid.Empty)
             throw new JsonException("Obligation calculation submitter organisation ID is empty.");
 
+        using var correlationScope = CorrelationContext.Begin(logger, analyticsEvent.CorrelationId);
+        await CompareWithAzure(calculation, cancellationToken);
+        await obligationCalculationClient.SendObligationCalculation(calculation, cancellationToken);
+    }
+
+    private async Task CompareWithAzure(ObligationCalculationPayload calculation, CancellationToken cancellationToken)
+    {
         var hasRetainedEvents = calculation.Producers.Any(x => x.Events.Count > 0);
         var submitterType = calculation.SubmitterType;
         try
         {
-            using var correlationScope = CorrelationContext.Begin(logger, analyticsEvent.CorrelationId);
-            var legacyCalculations = await obligationCalculationSource.ReadObligationCalculations(
+            var legacyCalculations = await obligationCalculationClient.ReadObligationCalculations(
                 calculation.SubmitterOrganisationId,
                 calculation.ObligationYear,
                 cancellationToken
