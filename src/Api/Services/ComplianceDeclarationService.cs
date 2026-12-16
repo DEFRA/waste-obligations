@@ -82,7 +82,8 @@ public class ComplianceDeclarationService(
 
     public async Task<ComplianceDeclaration?> Read(string id, CancellationToken cancellationToken) =>
         await dbContext
-            .ComplianceDeclarations.Find(Builders<ComplianceDeclaration>.Filter.Eq(x => x.Id, ObjectId.Parse(id)))
+            .ComplianceDeclarations.WithReadPreference(ReadPreference.Primary)
+            .Find(Builders<ComplianceDeclaration>.Filter.Eq(x => x.Id, ObjectId.Parse(id)))
             .FirstOrDefaultAsync(cancellationToken: cancellationToken);
 
     public async Task<ComplianceDeclarationPageResult> Read(
