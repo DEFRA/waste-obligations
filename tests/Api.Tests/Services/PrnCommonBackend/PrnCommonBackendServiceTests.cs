@@ -25,6 +25,26 @@ namespace Defra.WasteObligations.Api.Tests.Services.PrnCommonBackend;
 public class PrnCommonBackendServiceTests : WireMockTestBase
 {
     [Fact]
+    public async Task SearchPrns_WhenExactObligationYearSpecified_ShouldSendItIndependently()
+    {
+        var subject = CreateSubject(Context.HttpClient);
+        var search = new PrnSearchRequest
+        {
+            Page = 2,
+            PageSize = 100,
+            ObligationYear = 2025,
+        };
+        WireMock.StubPrnCommonBackendPrnSearchRequest(search);
+
+        await subject.SearchPrns(Guid.NewGuid(), search, TestContext.Current.CancellationToken);
+
+        var request = WireMock.LogEntries.Single(x => x.RequestMessage?.Path == "/api/v1/prn/search").RequestMessage;
+        request.Should().NotBeNull();
+        request.RawQuery.Should().Contain("obligationYear=2025");
+        request.RawQuery.Should().NotContain("acceptableIntoYear");
+    }
+
+    [Fact]
     public async Task BackgroundObligationCalculations_PropagatesCorrelationContext()
     {
         Services.Replace(
@@ -589,6 +609,20 @@ public class PrnCommonBackendServiceTests : WireMockTestBase
     }
 
     [Fact]
+    public async Task SearchPrns_ShouldOptOutOfUnusedSuggestions()
+    {
+        var subject = CreateSubject(Context.HttpClient);
+        var search = new PrnSearchRequest { Page = 2, PageSize = 20 };
+        WireMock.StubPrnCommonBackendPrnSearchRequest(search);
+
+        await subject.SearchPrns(Guid.NewGuid(), search, TestContext.Current.CancellationToken);
+
+        var request = WireMock.LogEntries.Single(x => x.RequestMessage?.Path == "/api/v1/prn/search").RequestMessage;
+        request.Should().NotBeNull();
+        request.RawQuery.Should().Contain("includeTypeAhead=false");
+    }
+
+    [Fact]
     public async Task SearchPrns_WhenAcceptableIntoYearIsSpecified_ShouldSendIt()
     {
         var subject = CreateSubject(Context.HttpClient);
@@ -622,6 +656,7 @@ public class PrnCommonBackendServiceTests : WireMockTestBase
         var request = WireMock.LogEntries.Single(x => x.RequestMessage?.Path == "/api/v1/prn/search").RequestMessage;
         request.Should().NotBeNull();
         request.RawQuery.Should().NotContain("acceptableIntoYear");
+        request.RawQuery.Should().NotContain("obligationYear");
     }
 
     [Fact]

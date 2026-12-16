@@ -458,3 +458,19 @@ prnMappings.push(
         items: complianceAwaitingSearchAll,
     }),
 );
+
+// CSV downloads include every status and use the assigned year, even for
+// December waste. Each fixture fits on one export page.
+for (const [account, searchMapping, notes] of [
+    ["producer", prnSearchMapping, [...producerAwaitingSearchPrns, acceptedProducerPrn, rejectedProducerPrn, cancelledProducerPrn]],
+    ["compliance-scheme", compliancePrnSearchMapping, [...complianceAwaitingSearchAll, acceptedCompliancePrn, rejectedCompliancePrn, cancelledCompliancePrn]],
+]) {
+    const current = Number(obligationYear);
+    for (const year of new Set([2025, current - 1, current, current + 1])) {
+        const items = notes.filter((note) => note.obligationYear === String(year)).sort(defaultPrnSort);
+        prnMappings.push([
+            `journey-${account}-prns-assigned-${year}.json`,
+            searchMapping([queryParam("obligationYear", String(year))], { items, totalItems: items.length }, YEAR_WIDE_PRIORITY),
+        ]);
+    }
+}

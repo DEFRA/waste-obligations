@@ -271,3 +271,17 @@ test("the compliance scheme has no filter or sort mappings to combine with a yea
 
   assert.equal(compliance.some(([name]) => name.includes("-filter-") || name.includes("-sort-")), false);
 });
+
+test("CSV searches count only notes assigned to the requested year across all statuses", () => {
+  for (const account of ["producer", "compliance-scheme"]) {
+    const assigned = (year) => mappingNamed(prnMappings.prnMappings, `journey-${account}-prns-assigned-${year}.json`);
+    const current = assigned(journeyYear);
+    assert.deepEqual(paramsOf(current), { obligationYear: String(journeyYear) });
+    const { items, totalItems } = current.Response.BodyAsJson;
+    assert.equal(totalItems, items.length);
+    assert.ok(items.every((note) => note.obligationYear === String(journeyYear)));
+    assert.deepEqual(new Set(items.map((note) => note.prnStatus)), new Set(["AWAITINGACCEPTANCE", "ACCEPTED", "REJECTED", "CANCELLED"]));
+    assert.ok(assigned(journeyYear - 1).Response.BodyAsJson.items.some((note) => note.decemberWaste));
+    assert.deepEqual(assigned(journeyYear + 1).Response.BodyAsJson, { items: [], totalItems: 0 });
+  }
+});
