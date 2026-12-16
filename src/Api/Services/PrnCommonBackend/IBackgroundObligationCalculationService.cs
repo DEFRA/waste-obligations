@@ -2,7 +2,7 @@ using Defra.WasteObligations.Api.Consumers;
 
 namespace Defra.WasteObligations.Api.Services.PrnCommonBackend;
 
-public interface IBackgroundObligationCalculationClient
+public interface IBackgroundObligationCalculationService
 {
     Task<IReadOnlyList<ObligationCalculationResponse>> ReadObligationCalculations(
         Guid organisationId,

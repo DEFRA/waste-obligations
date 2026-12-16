@@ -115,7 +115,7 @@ public class AnalyticsAuditEventConsumerTests : IntegrationTestBase
     ) =>
         new(
             sqsClient,
-            Substitute.For<IBackgroundObligationCalculationClient>(),
+            Substitute.For<IBackgroundObligationCalculationService>(),
             Substitute.For<IObligationComparisonMetrics>(),
             Options.Create(
                 new AnalyticsAuditEventConsumerOptions

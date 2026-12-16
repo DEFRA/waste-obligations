@@ -15,7 +15,7 @@ namespace Defra.WasteObligations.Api.Consumers;
 
 public class AnalyticsAuditEventConsumer(
     IAmazonSQS sqsClient,
-    IBackgroundObligationCalculationClient obligationCalculationClient,
+    IBackgroundObligationCalculationService obligationCalculationService,
     IObligationComparisonMetrics comparisonMetrics,
     IOptions<AnalyticsAuditEventConsumerOptions> options,
     ILogger<AnalyticsAuditEventConsumer> logger
@@ -108,16 +108,17 @@ public class AnalyticsAuditEventConsumer(
 
         using var correlationScope = CorrelationContext.Begin(logger, analyticsEvent.CorrelationId);
         await CompareWithAzure(calculation, cancellationToken);
-        await obligationCalculationClient.SendObligationCalculation(calculation, cancellationToken);
+        await obligationCalculationService.SendObligationCalculation(calculation, cancellationToken);
     }
 
     private async Task CompareWithAzure(ObligationCalculationPayload calculation, CancellationToken cancellationToken)
     {
-        var hasRetainedEvents = calculation.Producers.Any(x => x.Events.Count > 0);
+        var hasRetainedEvents = false;
         var submitterType = calculation.SubmitterType;
         try
         {
-            var legacyCalculations = await obligationCalculationClient.ReadObligationCalculations(
+            hasRetainedEvents = calculation.Producers.Any(x => x.Events.Count > 0);
+            var legacyCalculations = await obligationCalculationService.ReadObligationCalculations(
                 calculation.SubmitterOrganisationId,
                 calculation.ObligationYear,
                 cancellationToken
@@ -161,11 +162,17 @@ public class AnalyticsAuditEventConsumer(
                 outcome = ObligationComparisonOutcome.Incomplete;
             comparisonMetrics.Record(outcome, hasRetainedEvents, submitterType);
         }
-        catch (Exception exception) when (exception is not OperationCanceledException)
+        catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
         {
             comparisonMetrics.Record(ObligationComparisonOutcome.Incomplete, hasRetainedEvents, submitterType);
             comparisonMetrics.RecordIncompleteReason(ObligationComparisonIncompleteReason.ProcessingFailure);
-            throw;
+            logger.LogWarning(
+                exception,
+                "Azure comparison failed for submitter {SubmitterId}, year {ObligationYear}, version {CalculationVersion}. Sending calculation to PRN Common Backend",
+                calculation.SubmitterOrganisationId,
+                calculation.ObligationYear,
+                calculation.Version
+            );
         }
     }
 

@@ -77,7 +77,7 @@ public class PrnCommonBackendServiceTests : WireMockTestBase
             )
         );
         await using var sp = Services.BuildServiceProvider();
-        var client = sp.GetRequiredService<IBackgroundObligationCalculationClient>();
+        var service = sp.GetRequiredService<IBackgroundObligationCalculationService>();
         WireMock.StubTokenRequest();
         WireMock
             .Given(
@@ -91,7 +91,7 @@ public class PrnCommonBackendServiceTests : WireMockTestBase
             .RespondWith(Response.Create().WithStatusCode(status));
 
         using var correlation = CorrelationContext.Begin(NullLogger.Instance, TraceId);
-        var send = () => client.SendObligationCalculation(calculation, TestContext.Current.CancellationToken);
+        var send = () => service.SendObligationCalculation(calculation, TestContext.Current.CancellationToken);
         if (status == HttpStatusCode.NoContent)
             await send();
         else
@@ -127,7 +127,7 @@ public class PrnCommonBackendServiceTests : WireMockTestBase
             )
         );
         await using var sp = Services.BuildServiceProvider();
-        var source = sp.GetRequiredService<IBackgroundObligationCalculationClient>();
+        var service = sp.GetRequiredService<IBackgroundObligationCalculationService>();
         var organisationId = Guid.NewGuid();
         var path = $"/api/v1/prn/organisation/{organisationId:D}/obligation-calculations/2026";
         WireMock.StubTokenRequest();
@@ -136,7 +136,7 @@ public class PrnCommonBackendServiceTests : WireMockTestBase
             .RespondWith(Response.Create().WithHeader("Content-Type", "application/json").WithBody("[]"));
 
         using var correlation = CorrelationContext.Begin(NullLogger.Instance, TraceId);
-        var result = await source.ReadObligationCalculations(
+        var result = await service.ReadObligationCalculations(
             organisationId,
             2026,
             TestContext.Current.CancellationToken

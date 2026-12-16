@@ -79,7 +79,7 @@ Actor prefixes are `service`, `user`, `system`, and `integration`. The only curr
 
 Each dispatcher opts in to the entity values in its `IncludedEntities` configuration. The analytics topic dispatcher includes `compliance_declaration`; the calculation queue dispatcher includes `obligation_calculation`. An enabled dispatcher requires a non-empty list of registered entities; an empty or unknown list prevents startup. Filtering happens before the batch limit, and excluded events are not marked as dispatched.
 
-The calculation dispatcher sends directly to the topic-subscribed queue using the same JSON envelope and content attributes as the topic publisher. The [consumer](../src/Api/Consumers/AnalyticsAuditEventConsumer.cs) records the comparison with the current Azure calculation before posting the new calculation to PRN Common Backend. It logs the event and entity IDs and deletes the message only after processing succeeds. A failed lookup or send leaves the message on SQS for redelivery, so a comparison can be recorded again. The two dispatchers retain distinct stable process names, leases and dispatch state even though their messages arrive at the same queue. Changing a process name causes retained events to be eligible again. Adding an entity to a dispatcher can send its retained backlog: decide the replay policy before changing the list. Delivery is at least once, so consumers must deduplicate by `eventId`.
+The calculation dispatcher sends directly to the topic-subscribed queue using the same JSON envelope and content attributes as the topic publisher. The [consumer](../src/Api/Consumers/AnalyticsAuditEventConsumer.cs) records the comparison with the current Azure calculation before posting the new calculation to PRN Common Backend. It logs the event and entity IDs and deletes the message only after processing succeeds. If the Azure comparison fails, the consumer logs a warning, records an incomplete comparison and still sends the calculation. If the send fails, the consumer leaves the message on SQS for redelivery. Configure an SQS redrive policy to move repeatedly failing messages to a dead-letter queue after the maximum receive count. The two dispatchers retain distinct stable process names, leases and dispatch state even though their messages arrive at the same queue. Changing a process name causes retained events to be eligible again. Adding an entity to a dispatcher can send its retained backlog: decide the replay policy before changing the list. Delivery is at least once, so consumers must deduplicate by `eventId`.
 
 ```mermaid
 flowchart LR
@@ -88,7 +88,7 @@ flowchart LR
     C[Calculation dispatcher] -->|Direct send| Q
     Q --> L{Event type}
     L -->|Calculation| A[Compare with Azure]
-    A --> P[Send to PRN Common Backend]
+    A -->|Complete or failed| P[Send to PRN Common Backend]
     P -->|Success| E[Log IDs and delete message]
     L -->|Declaration| E
 ```
