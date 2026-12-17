@@ -25,6 +25,63 @@ public class SearchPrnsTests(ApiWebApplicationFactory factory, ITestOutputHelper
         services.AddTransient<IPrnCommonBackendService>(_ => PrnCommonBackendService);
     }
 
+    [Fact]
+    public async Task ExportRejectsUnknownOrganisationBeforeReadingPrns()
+    {
+        var client = CreateClient(testUser: TestUser.ReadOnly);
+        var response = await client.GetAsync(
+            $"/organisations/{Guid.NewGuid()}/prns/export?obligationYear=2026&fields=number",
+            TestContext.Current.CancellationToken
+        );
+
+        response.StatusCode.Should().Be(HttpStatusCode.NotFound);
+        PrnCommonBackendService
+            .DidNotReceive()
+            .ExportPrns(Arg.Any<Guid>(), Arg.Any<int>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task ExportMapsEveryFieldInRequestedOrder()
+    {
+        var org = FakeWasteOrganisationsService.OrganisationId;
+        var client = CreateClient(testUser: TestUser.ReadOnly);
+        var row = new PrnExportRow(
+            "A",
+            "PRN",
+            "Accepted",
+            "Issuer",
+            "Recipient",
+            "ABC",
+            DateTimeOffset.UnixEpoch,
+            false,
+            2026,
+            "Plastic",
+            "Process",
+            20,
+            DateTimeOffset.UnixEpoch.AddDays(1),
+            null,
+            "Note"
+        );
+        PrnCommonBackendService
+            .ExportPrns(org, 2026, Arg.Any<CancellationToken>())
+            .Returns(new[] { row }.ToAsyncEnumerable());
+        const string fields =
+            "status,number,type,issuedTo,issuedBy,accreditationNumber,issuedAt,decemberWaste,obligationYear,material,recyclingProcess,tonnage,acceptedAt,cancelledAt,issuerNote";
+
+        var response = await client.GetStringAsync(
+            $"/organisations/{org}/prns/export?obligationYear=2026&fields={fields}",
+            TestContext.Current.CancellationToken
+        );
+
+        var lines = response.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries);
+        lines[0].Should().Be(System.Text.Json.JsonSerializer.Serialize(fields.Split(',')));
+        lines[1]
+            .Should()
+            .Be(
+                """["Accepted","A","PRN","Recipient","Issuer","ABC","1970-01-01T00:00:00+00:00",false,2026,"Plastic","Process",20,"1970-01-02T00:00:00+00:00",null,"Note"]"""
+            );
+    }
+
     [Theory]
     [InlineData(2022, "number")]
     [InlineData(2051, "status")]
