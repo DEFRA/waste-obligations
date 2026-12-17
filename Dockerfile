@@ -5,8 +5,9 @@ WORKDIR /app
 # Add curl to template.
 # CDP PLATFORM HEALTHCHECK REQUIREMENT
 # Remove libc6 and libc-bin from the upgrade once the base image includes the fix for CVE-2026-136270.
+# Upgrade login and passwd until the base image includes the fix for CVE-2026-150246.
 RUN apt-get update && \
-    apt-get install -y --only-upgrade apt libapt-pkg6.0t64 libc6 libc-bin && \
+    apt-get install -y --only-upgrade apt libapt-pkg6.0t64 libc6 libc-bin login passwd && \
     apt-get install -y curl && \
     apt-get clean && \
     rm -rf /var/lib/apt/lists/*

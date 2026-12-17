@@ -26,6 +26,119 @@ public class SearchPrnsTests(ApiWebApplicationFactory factory, ITestOutputHelper
     }
 
     [Fact]
+    public async Task ExportRejectsUnknownOrganisationBeforeReadingPrns()
+    {
+        var client = CreateClient(testUser: TestUser.ReadOnly);
+        var response = await client.GetAsync(
+            $"/organisations/{Guid.NewGuid()}/prns/export?obligationYear=2026&fields=number",
+            TestContext.Current.CancellationToken
+        );
+
+        response.StatusCode.Should().Be(HttpStatusCode.NotFound);
+        PrnCommonBackendService
+            .DidNotReceive()
+            .ExportPrns(Arg.Any<Guid>(), Arg.Any<int>(), Arg.Any<PrnExportProjection>(), Arg.Any<CancellationToken>());
+    }
+
+    [Theory]
+    [InlineData(2022, "number")]
+    [InlineData(2051, "status")]
+    [InlineData(2026, "number,number")]
+    [InlineData(2026, "authorisedBy")]
+    [InlineData(2026, "number,")]
+    [InlineData(2026, "Number")]
+    [InlineData(2026, "number&sort=IssuedAt[asc]")]
+    [InlineData(2026, "number&sort=issuedAt[asc],issuedAt[desc]")]
+    [InlineData(2026, "number&sort=type[desc]")]
+    [InlineData(2026, "number&sort=issuedAt[DESC]")]
+    [InlineData(2026, "number&sort=number")]
+    public async Task ExportRejectsInvalidSelection(int year, string fields)
+    {
+        var client = CreateClient(testUser: TestUser.ReadOnly);
+        var response = await client.GetAsync(
+            $"/organisations/{FakeWasteOrganisationsService.OrganisationId}/prns/export?obligationYear={year}&fields={fields}",
+            TestContext.Current.CancellationToken
+        );
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        PrnCommonBackendService
+            .DidNotReceive()
+            .ExportPrns(Arg.Any<Guid>(), Arg.Any<int>(), Arg.Any<PrnExportProjection>(), Arg.Any<CancellationToken>());
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ExportStreamsRequestedColumnsInOrderAndReportsCount(bool populated)
+    {
+        var org = FakeWasteOrganisationsService.OrganisationId;
+        var client = CreateClient(testUser: TestUser.ReadOnly);
+        object?[] row = [20, "A", "one\ntwo", true];
+        PrnCommonBackendService
+            .ExportPrns(org, 2026, Arg.Any<PrnExportProjection>(), Arg.Any<CancellationToken>())
+            .Returns(populated ? new[] { row }.ToAsyncEnumerable() : AsyncEnumerable.Empty<object?[]>());
+        var response = await client.GetAsync(
+            $"/organisations/{org}/prns/export?obligationYear=2026&fields=tonnage,number,additionalNotes,decemberWaste",
+            TestContext.Current.CancellationToken
+        );
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        response.Content.Headers.ContentType!.MediaType.Should().Be("application/x-ndjson");
+        var body = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        var lines = body.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        lines.Should().HaveCount(populated ? 3 : 2);
+        lines[0].Should().Be("""["tonnage","number","additionalNotes","decemberWaste"]""");
+        if (populated)
+            lines[1].Should().Be("""[20,"A","one\ntwo",true]""");
+        lines[^1].Should().Be(populated ? """{"count":1}""" : """{"count":0}""");
+    }
+
+    [Fact]
+    public async Task WhenExactObligationYearSpecified_ShouldForwardWithoutStatusRestriction()
+    {
+        StubSearchResponse([], 0);
+        var client = CreateClient(testUser: TestUser.ReadOnly);
+        var response = await client.GetAsync(
+            Testing.Endpoints.Organisations.Prns.Search(
+                FakeWasteOrganisationsService.OrganisationId,
+                EndpointQuery.New.Where(EndpointFilter.ObligationYear(2025))
+            ),
+            TestContext.Current.CancellationToken
+        );
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        await VerifyJson(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        await PrnCommonBackendService
+            .Received(1)
+            .SearchPrns(
+                FakeWasteOrganisationsService.OrganisationId,
+                Arg.Is<PrnSearchRequest>(x =>
+                    x.ObligationYear == 2025 && x.AcceptableIntoYear == null && x.FilterBy == null
+                ),
+                Arg.Any<CancellationToken>()
+            );
+    }
+
+    [Theory]
+    [InlineData(2022)]
+    [InlineData(2051)]
+    public async Task Validation_WhenExactObligationYearOutOfRange_ShouldBeBadRequest(int year)
+    {
+        var client = CreateClient(testUser: TestUser.ReadOnly);
+        var response = await client.GetAsync(
+            Testing.Endpoints.Organisations.Prns.Search(
+                FakeWasteOrganisationsService.OrganisationId,
+                EndpointQuery.New.Where(EndpointFilter.ObligationYear(year))
+            ),
+            TestContext.Current.CancellationToken
+        );
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        await VerifyJson(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        await PrnCommonBackendService
+            .DidNotReceive()
+            .SearchPrns(Arg.Any<Guid>(), Arg.Any<PrnSearchRequest>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
     public async Task WhenValid_ShouldReturnPrnsPaged()
     {
         var prn = PrnDataFixture
@@ -334,7 +447,7 @@ public class SearchPrnsTests(ApiWebApplicationFactory factory, ITestOutputHelper
             .Received(1)
             .SearchPrns(
                 FakeWasteOrganisationsService.OrganisationId,
-                Arg.Is<PrnSearchRequest>(x => x.AcceptableIntoYear == null),
+                Arg.Is<PrnSearchRequest>(x => x.AcceptableIntoYear == null && x.ObligationYear == null),
                 Arg.Any<CancellationToken>()
             );
     }
