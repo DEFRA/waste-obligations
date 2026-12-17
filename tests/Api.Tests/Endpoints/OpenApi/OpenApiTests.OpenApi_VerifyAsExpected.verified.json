@@ -572,7 +572,7 @@
           "PRNs"
         ],
         "summary": "Stream PRNs assigned to an obligation year",
-        "description": "Supply unique comma-separated fields in output order: number, type, status, issuedBy, issuedTo, accreditationNumber, issuedAt, decemberWaste, obligationYear, material, recyclingProcess, tonnage, acceptedAt, cancelledAt, issuerNote. NDJSON contains a header array, one array per note and a final count object.",
+        "description": "Supply unique comma-separated fields in output order: recipient.organisationId, obligationYear, number, type, status, issuer.organisationName, recipient.displayName, accreditationNumber, issuedAt, decemberWaste, material, recyclingProcess, tonnage, audit.acceptedAt, audit.cancelledAt, audit.rejectedAt, audit.updatedAt, additionalNotes, id, accreditationYear, reprocessingSite, reprocessorExporterAgency, authorisedBy.name, authorisedBy.position, audit.createdAt, recipient.name, recipient.tradingName, recipient.registrationType. Optional sort uses field[asc],field[desc]. Sortable fields: obligationYear, number, issuer.organisationName, recipient.displayName, accreditationNumber, issuedAt, decemberWaste, tonnage, audit.updatedAt, accreditationYear, audit.createdAt. Default: issuedAt[desc],number[asc]. NDJSON contains a header array, one array per note and a final count object.",
         "operationId": "ExportOrganisationPrns",
         "parameters": [
           {
@@ -601,6 +601,13 @@
             "name": "fields",
             "in": "query",
             "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
             "schema": {
               "type": "string"
             }

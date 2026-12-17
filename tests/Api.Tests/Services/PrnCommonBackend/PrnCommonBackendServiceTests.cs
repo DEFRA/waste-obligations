@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text.Json;
 using AutoFixture;
 using AwesomeAssertions;
 using Defra.WasteObligations.Api.Data;
@@ -27,6 +28,72 @@ public class PrnCommonBackendServiceTests : WireMockTestBase
     private const string ProviderFields =
         "organisationId,obligationYear,prnNumber,isExport,prnStatus,issuedByOrg,organisationName,accreditationNumber,issueDate,decemberWaste,materialName,processToBeUsed,tonnageValue,statusUpdatedOn,lastUpdatedDate,issuerNotes";
 
+    private static PrnExportProjection Download =>
+        PrnExportProjection.Create(
+            "number,type,status,issuer.organisationName,recipient.displayName,accreditationNumber,issuedAt,decemberWaste,obligationYear,material,recyclingProcess,tonnage,audit.acceptedAt,audit.cancelledAt,additionalNotes,audit.updatedAt".Split(
+                ','
+            ),
+            "issuedAt[desc],number[asc]"
+        )!;
+
+    [Fact]
+    public void ExportResolvesOnlySelectedDependenciesAndDoesNotReturnSortKeys()
+    {
+        var export = PrnExportProjection.Create(
+            ["audit.rejectedAt", "audit.acceptedAt", "number"],
+            "issuer.organisationName[asc]"
+        )!;
+        export
+            .ProviderFields.Should()
+            .Equal("organisationId", "obligationYear", "prnNumber", "prnStatus", "statusUpdatedOn");
+        export.ProviderSort.Should().Be("issuedByOrg[asc]");
+        var org = Guid.NewGuid();
+        var date = DateTimeOffset.UnixEpoch;
+        var values = JsonSerializer.SerializeToElement(new object[] { org, "2026", "A", "REJECTED", date });
+        export.Read(values.EnumerateArray().ToArray(), org, 2026).Should().Equal(date, null, "A");
+    }
+
+    [Fact]
+    public void ExportMapsAdditionalPublicFieldsIncludingUnavailableRecipientDetails()
+    {
+        var export = PrnExportProjection.Create(
+            [
+                "recipient.organisationId",
+                "id",
+                "accreditationYear",
+                "reprocessingSite",
+                "reprocessorExporterAgency",
+                "authorisedBy.name",
+                "authorisedBy.position",
+                "audit.createdAt",
+                "recipient.name",
+                "recipient.tradingName",
+                "recipient.registrationType",
+            ],
+            null
+        )!;
+        export.ProviderSort.Should().BeNull();
+        var org = Guid.NewGuid();
+        var id = Guid.NewGuid();
+        var date = DateTimeOffset.UnixEpoch;
+        var values = JsonSerializer.SerializeToElement(
+            new object[] { org, "2026", id, "2025", "Site", "Agency", "Name", "Role", date }
+        );
+        export
+            .Read(values.EnumerateArray().ToArray(), org, 2026)
+            .Should()
+            .Equal(org, id, 2025, "Site", "Agency", "Name", "Role", date, null, null, null);
+    }
+
+    [Fact]
+    public void ExportRejectsMissingRequiredText()
+    {
+        var org = Guid.NewGuid();
+        var values = JsonSerializer.SerializeToElement(new object[] { org, "2026", "" });
+        var export = PrnExportProjection.Create(["number"], null)!;
+        Assert.Throws<InvalidDataException>(() => export.Read(values.EnumerateArray().ToArray(), org, 2026));
+    }
+
     [Theory]
     [InlineData("organisation")]
     [InlineData("year")]
@@ -41,7 +108,8 @@ public class PrnCommonBackendServiceTests : WireMockTestBase
         WireMock
             .Given(Request.Create().UsingGet().WithPath("/api/v1/prn/export"))
             .RespondWith(Response.Create().WithBodyAsJson(body));
-        var rows = CreateSubject(Context.HttpClient).ExportPrns(org, 2026, TestContext.Current.CancellationToken);
+        var rows = CreateSubject(Context.HttpClient)
+            .ExportPrns(org, 2026, Download, TestContext.Current.CancellationToken);
         await Assert.ThrowsAsync<InvalidDataException>(async () =>
             await rows.ToListAsync(TestContext.Current.CancellationToken)
         );
@@ -72,7 +140,7 @@ public class PrnCommonBackendServiceTests : WireMockTestBase
                 "Paper/board",
                 "R4",
                 5,
-                null!,
+                date,
                 date,
                 "note",
             ],
@@ -89,30 +157,30 @@ public class PrnCommonBackendServiceTests : WireMockTestBase
             .RespondWith(Response.Create().WithBodyAsJson(data));
 
         var result = await CreateSubject(Context.HttpClient)
-            .ExportPrns(org, 2026, TestContext.Current.CancellationToken)
+            .ExportPrns(org, 2026, Download, TestContext.Current.CancellationToken)
             .SingleAsync(TestContext.Current.CancellationToken);
         var query = WireMock.LogEntries.Single().RequestMessage!.RawQuery;
         Uri.UnescapeDataString(query).Should().Contain($"fields={ProviderFields}");
+        Uri.UnescapeDataString(query).Should().Contain("sort=issueDate[desc],prnNumber[asc]");
         result
             .Should()
-            .Be(
-                new PrnExportRow(
-                    "A",
-                    "PERN",
-                    status,
-                    "Issuer",
-                    "Recipient",
-                    "ACC",
-                    date,
-                    false,
-                    2026,
-                    "Paper",
-                    "R4",
-                    5,
-                    status == "Accepted" ? date : null,
-                    status == "Cancelled" ? date : null,
-                    "note"
-                )
+            .Equal(
+                "A",
+                "PERN",
+                status,
+                "Issuer",
+                "Recipient",
+                "ACC",
+                DateTimeOffset.UnixEpoch,
+                false,
+                2026,
+                "Paper",
+                "R4",
+                5,
+                status == "Accepted" ? DateTimeOffset.UnixEpoch : null,
+                status == "Cancelled" ? DateTimeOffset.UnixEpoch : null,
+                "note",
+                DateTimeOffset.UnixEpoch
             );
     }
 
@@ -125,7 +193,7 @@ public class PrnCommonBackendServiceTests : WireMockTestBase
             .Given(Request.Create().UsingGet().WithPath("/api/v1/prn/export"))
             .RespondWith(Response.Create().WithBody(body));
         var rows = CreateSubject(Context.HttpClient)
-            .ExportPrns(Guid.NewGuid(), 2026, TestContext.Current.CancellationToken);
+            .ExportPrns(Guid.NewGuid(), 2026, Download, TestContext.Current.CancellationToken);
         await Assert.ThrowsAsync<InvalidDataException>(async () =>
             await rows.ToListAsync(TestContext.Current.CancellationToken)
         );

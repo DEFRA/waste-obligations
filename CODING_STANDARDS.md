@@ -15,6 +15,7 @@
 - Use collection expressions where possible
 - Use object initializers where possible
 - When enums are used as variables, inline them instead of creating a property
+- Use exact public JSON property names for field selection and property-based sorting, including dotted paths such as `issuer.organisationName`. Use `sort=issuedAt[desc],number[asc]`. Named sorting options and enum filters retain their exact serialised enum values.
 - For a public query parameter that accepts one enum value, bind the raw nullable string, validate it against the exact JSON enum values, then parse it after validation; do not bind it directly to an enum because numeric values may be accepted. Use `EnumCommaSeparatedList` when the contract accepts a list of enum values.
 - Merge related conditionals where doing so keeps the condition clear.
 - Prefer `??` directly in a return statement when it clearly expresses a null fallback or exception.

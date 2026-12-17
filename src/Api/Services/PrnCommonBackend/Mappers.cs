@@ -112,7 +112,7 @@ public static class Mappers
             var value => throw Invalid(nameof(PrnData.PrnStatus), value),
         };
 
-    private static int ParseYear(string? value, string propertyName)
+    internal static int ParseYear(string? value, string propertyName)
     {
         if (!int.TryParse(value, out var year) || year == default)
             throw Invalid(propertyName, value);
@@ -152,7 +152,7 @@ public static class Mappers
         return value;
     }
 
-    private static string? Optional(string? value) => string.IsNullOrWhiteSpace(value) ? null : value;
+    internal static string? Optional(string? value) => string.IsNullOrWhiteSpace(value) ? null : value;
 
     private static InvalidOperationException Invalid(string propertyName, object? value) =>
         new($"PRN common backend returned an invalid {propertyName} value: '{value}'");

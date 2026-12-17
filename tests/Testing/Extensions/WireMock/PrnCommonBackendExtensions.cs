@@ -252,6 +252,37 @@ public static class PrnCommonBackendExtensions
         status.Guid.Should().NotBeNull();
     }
 
+    public static async Task StubPrnExport(
+        this IWireMockAdminApi wireMock,
+        Guid organisationId,
+        string accessToken,
+        int year,
+        string sort,
+        object[][] rows
+    )
+    {
+        var builder = wireMock.GetMappingBuilder();
+        builder.Given(x =>
+            x.WithRequest(r =>
+                    r.UsingGet()
+                        .WithPath("/api/v1/prn/export")
+                        .WithHeader("X-EPR-ORGANISATION", organisationId.ToString("D"))
+                        .WithHeader("Authorization", $"Bearer {accessToken}")
+                        .WithParams(() =>
+                            new List<ParamModel>
+                            {
+                                ExactParam("obligationYear", year.ToString()),
+                                ExactParam("sort", sort),
+                            }
+                        )
+                )
+                .WithResponse(r => r.WithStatusCode(HttpStatusCode.OK).WithBodyAsJson(rows))
+        );
+
+        var status = await builder.BuildAndPostAsync(TestContext.Current.CancellationToken);
+        status.Guid.Should().NotBeNull();
+    }
+
     private static ParamModel ExactParam(string name, string value) =>
         new() { Name = name, Matchers = [new MatcherModel { Name = ExactMatcherName, Pattern = value }] };
 

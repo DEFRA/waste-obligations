@@ -37,49 +37,7 @@ public class SearchPrnsTests(ApiWebApplicationFactory factory, ITestOutputHelper
         response.StatusCode.Should().Be(HttpStatusCode.NotFound);
         PrnCommonBackendService
             .DidNotReceive()
-            .ExportPrns(Arg.Any<Guid>(), Arg.Any<int>(), Arg.Any<CancellationToken>());
-    }
-
-    [Fact]
-    public async Task ExportMapsEveryFieldInRequestedOrder()
-    {
-        var org = FakeWasteOrganisationsService.OrganisationId;
-        var client = CreateClient(testUser: TestUser.ReadOnly);
-        var row = new PrnExportRow(
-            "A",
-            "PRN",
-            "Accepted",
-            "Issuer",
-            "Recipient",
-            "ABC",
-            DateTimeOffset.UnixEpoch,
-            false,
-            2026,
-            "Plastic",
-            "Process",
-            20,
-            DateTimeOffset.UnixEpoch.AddDays(1),
-            null,
-            "Note"
-        );
-        PrnCommonBackendService
-            .ExportPrns(org, 2026, Arg.Any<CancellationToken>())
-            .Returns(new[] { row }.ToAsyncEnumerable());
-        const string fields =
-            "status,number,type,issuedTo,issuedBy,accreditationNumber,issuedAt,decemberWaste,obligationYear,material,recyclingProcess,tonnage,acceptedAt,cancelledAt,issuerNote";
-
-        var response = await client.GetStringAsync(
-            $"/organisations/{org}/prns/export?obligationYear=2026&fields={fields}",
-            TestContext.Current.CancellationToken
-        );
-
-        var lines = response.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries);
-        lines[0].Should().Be(System.Text.Json.JsonSerializer.Serialize(fields.Split(',')));
-        lines[1]
-            .Should()
-            .Be(
-                """["Accepted","A","PRN","Recipient","Issuer","ABC","1970-01-01T00:00:00+00:00",false,2026,"Plastic","Process",20,"1970-01-02T00:00:00+00:00",null,"Note"]"""
-            );
+            .ExportPrns(Arg.Any<Guid>(), Arg.Any<int>(), Arg.Any<PrnExportProjection>(), Arg.Any<CancellationToken>());
     }
 
     [Theory]
@@ -88,6 +46,12 @@ public class SearchPrnsTests(ApiWebApplicationFactory factory, ITestOutputHelper
     [InlineData(2026, "number,number")]
     [InlineData(2026, "authorisedBy")]
     [InlineData(2026, "number,")]
+    [InlineData(2026, "Number")]
+    [InlineData(2026, "number&sort=IssuedAt[asc]")]
+    [InlineData(2026, "number&sort=issuedAt[asc],issuedAt[desc]")]
+    [InlineData(2026, "number&sort=type[desc]")]
+    [InlineData(2026, "number&sort=issuedAt[DESC]")]
+    [InlineData(2026, "number&sort=number")]
     public async Task ExportRejectsInvalidSelection(int year, string fields)
     {
         var client = CreateClient(testUser: TestUser.ReadOnly);
@@ -98,7 +62,7 @@ public class SearchPrnsTests(ApiWebApplicationFactory factory, ITestOutputHelper
         response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
         PrnCommonBackendService
             .DidNotReceive()
-            .ExportPrns(Arg.Any<Guid>(), Arg.Any<int>(), Arg.Any<CancellationToken>());
+            .ExportPrns(Arg.Any<Guid>(), Arg.Any<int>(), Arg.Any<PrnExportProjection>(), Arg.Any<CancellationToken>());
     }
 
     [Theory]
@@ -108,28 +72,12 @@ public class SearchPrnsTests(ApiWebApplicationFactory factory, ITestOutputHelper
     {
         var org = FakeWasteOrganisationsService.OrganisationId;
         var client = CreateClient(testUser: TestUser.ReadOnly);
-        var row = new PrnExportRow(
-            "A",
-            "PRN",
-            "Accepted",
-            "Issuer",
-            "Recipient",
-            "ABC",
-            DateTimeOffset.UnixEpoch,
-            true,
-            2026,
-            "Plastic",
-            null,
-            20,
-            null,
-            null,
-            "one\ntwo"
-        );
+        object?[] row = [20, "A", "one\ntwo", true];
         PrnCommonBackendService
-            .ExportPrns(org, 2026, Arg.Any<CancellationToken>())
-            .Returns(populated ? new[] { row }.ToAsyncEnumerable() : AsyncEnumerable.Empty<PrnExportRow>());
+            .ExportPrns(org, 2026, Arg.Any<PrnExportProjection>(), Arg.Any<CancellationToken>())
+            .Returns(populated ? new[] { row }.ToAsyncEnumerable() : AsyncEnumerable.Empty<object?[]>());
         var response = await client.GetAsync(
-            $"/organisations/{org}/prns/export?obligationYear=2026&fields=tonnage,number,issuerNote,decemberWaste",
+            $"/organisations/{org}/prns/export?obligationYear=2026&fields=tonnage,number,additionalNotes,decemberWaste",
             TestContext.Current.CancellationToken
         );
         response.StatusCode.Should().Be(HttpStatusCode.OK);
@@ -137,7 +85,7 @@ public class SearchPrnsTests(ApiWebApplicationFactory factory, ITestOutputHelper
         var body = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
         var lines = body.Split('\n', StringSplitOptions.RemoveEmptyEntries);
         lines.Should().HaveCount(populated ? 3 : 2);
-        lines[0].Should().Be("""["tonnage","number","issuerNote","decemberWaste"]""");
+        lines[0].Should().Be("""["tonnage","number","additionalNotes","decemberWaste"]""");
         if (populated)
             lines[1].Should().Be("""[20,"A","one\ntwo",true]""");
         lines[^1].Should().Be(populated ? """{"count":1}""" : """{"count":0}""");

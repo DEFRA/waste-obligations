@@ -10,24 +10,6 @@ namespace Defra.WasteObligations.Api.Endpoints.Organisations.Prns;
 public static class ExportPrns
 {
     private const string ContentType = "application/x-ndjson";
-    private static readonly Dictionary<string, Func<PrnExportRow, object?>> Columns = new()
-    {
-        ["number"] = row => row.Number,
-        ["type"] = row => row.Type,
-        ["status"] = row => row.Status,
-        ["issuedBy"] = row => row.IssuedBy,
-        ["issuedTo"] = row => row.IssuedTo,
-        ["accreditationNumber"] = row => row.AccreditationNumber,
-        ["issuedAt"] = row => row.IssuedAt,
-        ["decemberWaste"] = row => row.DecemberWaste,
-        ["obligationYear"] = row => row.ObligationYear,
-        ["material"] = row => row.Material,
-        ["recyclingProcess"] = row => row.RecyclingProcess,
-        ["tonnage"] = row => row.Tonnage,
-        ["acceptedAt"] = row => row.AcceptedAt,
-        ["cancelledAt"] = row => row.CancelledAt,
-        ["issuerNote"] = row => row.IssuerNote,
-    };
 
     public static void MapPrnsExport(this IEndpointRouteBuilder app)
     {
@@ -37,8 +19,10 @@ public static class ExportPrns
             .WithSummary("Stream PRNs assigned to an obligation year")
             .WithDescription(
                 "Supply unique comma-separated fields in output order: "
-                    + string.Join(", ", Columns.Keys)
-                    + ". NDJSON contains a header array, one array per note and a final count object."
+                    + string.Join(", ", PrnExportProjection.Fields)
+                    + ". Optional sort uses field[asc],field[desc]. Sortable fields: "
+                    + string.Join(", ", PrnExportProjection.SortableFields)
+                    + ". Default: issuedAt[desc],number[asc]. NDJSON contains a header array, one array per note and a final count object."
             )
             .Produces<string>(StatusCodes.Status200OK, ContentType)
             .ProducesProblem(StatusCodes.Status400BadRequest)
@@ -53,26 +37,23 @@ public static class ExportPrns
         [FromRoute] Guid organisationId,
         [FromQuery] int obligationYear,
         [FromQuery] string fields,
+        [FromQuery] string? sort,
         [FromServices] IWasteOrganisationsService organisations,
         [FromServices] IPrnCommonBackendService source,
         CancellationToken cancellationToken
     )
     {
         var names = fields.Split(',');
-        if (
-            obligationYear is < ObligationYear.Minimum or > ObligationYear.Maximum
-            || names.Any(name => !Columns.ContainsKey(name))
-            || names.Distinct().Count() != names.Length
-        )
+        var projection = PrnExportProjection.Create(names, sort);
+        if (obligationYear is < ObligationYear.Minimum or > ObligationYear.Maximum || projection is null)
             return Results.Problem(
                 statusCode: StatusCodes.Status400BadRequest,
-                title: "Invalid obligation year or export fields"
+                title: "Invalid obligation year, export fields or sort"
             );
 
         if (await organisations.Read(organisationId, cancellationToken) is null)
             return Results.NotFound();
 
-        var selectors = names.Select(name => Columns[name]).ToArray();
         return Results.Stream(
             async stream =>
             {
@@ -84,9 +65,11 @@ public static class ExportPrns
                 );
                 var count = 0;
                 await writer.WriteLineAsync(JsonSerializer.Serialize(names));
-                await foreach (var note in source.ExportPrns(organisationId, obligationYear, cancellationToken))
+                await foreach (
+                    var note in source.ExportPrns(organisationId, obligationYear, projection, cancellationToken)
+                )
                 {
-                    await writer.WriteLineAsync(JsonSerializer.Serialize(selectors.Select(select => select(note))));
+                    await writer.WriteLineAsync(JsonSerializer.Serialize(note));
                     count++;
                 }
                 await writer.WriteLineAsync(JsonSerializer.Serialize(new { count }));
