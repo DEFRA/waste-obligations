@@ -285,3 +285,18 @@ test("CSV searches count only notes assigned to the requested year across all st
     assert.deepEqual(assigned(journeyYear + 1).Response.BodyAsJson, { items: [], totalItems: 0 });
   }
 });
+
+test("the export contract includes the assigned year and organisation for each row", () => {
+  for (const account of ["producer", "compliance-scheme"]) {
+    const entry = mappingNamed(prnMappings.prnMappings, `journey-${account}-prns-export-${journeyYear}.json`);
+    const [header, ...rows] = entry.Response.BodyAsJson;
+    assert.equal(paramsOf(entry).obligationYear, String(journeyYear));
+    assert.deepEqual(header.slice(0, 3), ["organisationId", "obligationYear", "prnNumber"]);
+    assert.ok(rows.length > 0);
+    for (const row of rows) {
+      assert.equal(row.length, header.length);
+      assert.equal(row[0], entry.Request.Headers[0].Matchers[0].Pattern);
+      assert.equal(row[1], String(journeyYear));
+    }
+  }
+});

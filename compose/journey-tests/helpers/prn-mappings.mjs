@@ -460,7 +460,8 @@ prnMappings.push(
 );
 
 // CSV downloads include every status and use the assigned year, even for
-// December waste. Each fixture fits on one export page.
+// December waste. The provider's export is a header followed by ordered value arrays.
+const exportFields = ["organisationId", "obligationYear", "prnNumber", "isExport", "prnStatus", "issuedByOrg", "organisationName", "accreditationNumber", "issueDate", "decemberWaste", "materialName", "processToBeUsed", "tonnageValue", "statusUpdatedOn", "lastUpdatedDate", "issuerNotes"];
 for (const [account, searchMapping, notes] of [
     ["producer", prnSearchMapping, [...producerAwaitingSearchPrns, acceptedProducerPrn, rejectedProducerPrn, cancelledProducerPrn]],
     ["compliance-scheme", compliancePrnSearchMapping, [...complianceAwaitingSearchAll, acceptedCompliancePrn, rejectedCompliancePrn, cancelledCompliancePrn]],
@@ -471,6 +472,16 @@ for (const [account, searchMapping, notes] of [
         prnMappings.push([
             `journey-${account}-prns-assigned-${year}.json`,
             searchMapping([queryParam("obligationYear", String(year))], { items, totalItems: items.length }, YEAR_WIDE_PRIORITY),
+        ]);
+        prnMappings.push([
+            `journey-${account}-prns-export-${year}.json`,
+            mapping({
+                ...exactPath("/api/v1/prn/export"),
+                Headers: organisationHeader(account === "producer" ? directProducerId : complianceSchemeId),
+                // WireMock.Net splits comma-separated query values. The adapter validates
+                // the exact ordered header against its request before consuming any row.
+                Params: [queryParam("obligationYear", String(year))],
+            }, [exportFields, ...items.map((note) => exportFields.map((field) => note[field] ?? null))]),
         ]);
     }
 }

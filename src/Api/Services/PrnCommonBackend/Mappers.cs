@@ -86,7 +86,7 @@ public static class Mappers
         return new DateTimeOffset(utcValue);
     }
 
-    private static string MapMaterial(string? material) =>
+    internal static string MapMaterial(string? material) =>
         Required(material, nameof(PrnData.MaterialName)) switch
         {
             Material.Aluminium => Material.Aluminium,
@@ -102,7 +102,7 @@ public static class Mappers
             var value => throw Invalid(nameof(PrnData.MaterialName), value),
         };
 
-    private static string MapStatus(string? status) =>
+    internal static string MapStatus(string? status) =>
         Required(status, nameof(PrnData.PrnStatus)) switch
         {
             PrnCommonBackendStatus.AwaitingAcceptance => PrnStatus.AwaitingAcceptance,

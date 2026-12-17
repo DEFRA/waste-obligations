@@ -10,6 +10,8 @@ public interface IPrnCommonBackendService : IOrganisationObligationSource
 
     Task<PrnData?> ReadPrn(Guid organisationId, string prnId, CancellationToken cancellationToken);
 
+    IAsyncEnumerable<PrnExportRow> ExportPrns(Guid organisationId, int year, CancellationToken cancellationToken);
+
     Task<PrnSearchResponse> SearchPrns(
         Guid organisationId,
         PrnSearchRequest search,

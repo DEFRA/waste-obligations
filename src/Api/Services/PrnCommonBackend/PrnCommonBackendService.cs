@@ -1,6 +1,9 @@
 using System.Globalization;
 using System.Net;
+using System.Runtime.CompilerServices;
+using System.Text.Json;
 using Defra.WasteObligations.Api.Data;
+using Defra.WasteObligations.Api.Dtos;
 using Defra.WasteObligations.Api.Utils.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.WebUtilities;
@@ -86,6 +89,106 @@ public class PrnCommonBackendService(HttpClient httpClient, ILogger<PrnCommonBac
         response.EnsureSuccessStatusCode();
 
         return await response.Content.ReadFromJsonAsync<PrnData>(cancellationToken);
+    }
+
+    private static readonly string[] ExportFields =
+    [
+        "organisationId",
+        "obligationYear",
+        "prnNumber",
+        "isExport",
+        "prnStatus",
+        "issuedByOrg",
+        "organisationName",
+        "accreditationNumber",
+        "issueDate",
+        "decemberWaste",
+        "materialName",
+        "processToBeUsed",
+        "tonnageValue",
+        "statusUpdatedOn",
+        "lastUpdatedDate",
+        "issuerNotes",
+    ];
+
+    public async IAsyncEnumerable<PrnExportRow> ExportPrns(
+        Guid organisationId,
+        int year,
+        [EnumeratorCancellation] CancellationToken cancellationToken
+    )
+    {
+        var url = QueryHelpers.AddQueryString(
+            "api/v1/prn/export",
+            new Dictionary<string, string?>
+            {
+                ["obligationYear"] = year.ToString(CultureInfo.InvariantCulture),
+                ["fields"] = string.Join(',', ExportFields),
+            }
+        );
+        using var request = CreateOrganisationRequest(HttpMethod.Get, url, organisationId);
+        using var response = await httpClient.SendAsync(
+            request,
+            HttpCompletionOption.ResponseHeadersRead,
+            cancellationToken
+        );
+        response.EnsureSuccessStatusCode();
+        await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
+        var rows = JsonSerializer.DeserializeAsyncEnumerable<JsonElement[]>(
+            stream,
+            cancellationToken: cancellationToken
+        );
+        await using var reader = rows.GetAsyncEnumerator(cancellationToken);
+        if (
+            !await reader.MoveNextAsync()
+            || reader.Current is not { } header
+            || !header.Select(x => x.GetString()).SequenceEqual(ExportFields)
+        )
+            throw new InvalidDataException("Unexpected PRN export columns.");
+
+        while (await reader.MoveNextAsync())
+        {
+            if (
+                reader.Current is not { } row
+                || row.Length != ExportFields.Length
+                || row[0].GetGuid() != organisationId
+                || row[1].GetString() != year.ToString(CultureInfo.InvariantCulture)
+            )
+                throw new InvalidDataException("Unexpected PRN export row or scope.");
+
+            yield return MapExportRow(row, year);
+        }
+    }
+
+    private static PrnExportRow MapExportRow(JsonElement[] row, int year)
+    {
+        static string Required(JsonElement value) =>
+            value.GetString() is { Length: > 0 } text
+                ? text
+                : throw new InvalidDataException("Missing PRN export value.");
+
+        var status = Mappers.MapStatus(Required(row[4]));
+        var statusDate = row[13].ValueKind == JsonValueKind.Null ? row[14] : row[13];
+        var changed = status is PrnStatus.Accepted or PrnStatus.Cancelled
+            ? Mappers.ToUtcDateTimeOffset(statusDate.GetDateTime())
+            : (DateTimeOffset?)null;
+
+        return new PrnExportRow(
+            Required(row[2]),
+            row[3].GetBoolean() ? PrnType.Pern : PrnType.Prn,
+            status,
+            Required(row[5]),
+            Required(row[6]),
+            Required(row[7]),
+            Mappers.ToUtcDateTimeOffset(row[8].GetDateTime()),
+            row[9].GetBoolean(),
+            year,
+            Mappers.MapMaterial(Required(row[10])),
+            row[11].GetString(),
+            row[12].GetInt32(),
+            status == PrnStatus.Accepted ? changed : null,
+            status == PrnStatus.Cancelled ? changed : null,
+            row[15].GetString()
+        );
     }
 
     public async Task<PrnSearchResponse> SearchPrns(

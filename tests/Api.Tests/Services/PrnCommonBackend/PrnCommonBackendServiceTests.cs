@@ -24,6 +24,113 @@ namespace Defra.WasteObligations.Api.Tests.Services.PrnCommonBackend;
 
 public class PrnCommonBackendServiceTests : WireMockTestBase
 {
+    private const string ProviderFields =
+        "organisationId,obligationYear,prnNumber,isExport,prnStatus,issuedByOrg,organisationName,accreditationNumber,issueDate,decemberWaste,materialName,processToBeUsed,tonnageValue,statusUpdatedOn,lastUpdatedDate,issuerNotes";
+
+    [Theory]
+    [InlineData("organisation")]
+    [InlineData("year")]
+    [InlineData("width")]
+    public async Task ExportRejectsRowsOutsideTheRequest(string mismatch)
+    {
+        var org = Guid.NewGuid();
+        var values = new object?[ProviderFields.Split(',').Length];
+        values[0] = mismatch == "organisation" ? Guid.NewGuid() : org;
+        values[1] = mismatch == "year" ? "2027" : "2026";
+        object?[][] body = [ProviderFields.Split(','), mismatch == "width" ? [] : values];
+        WireMock
+            .Given(Request.Create().UsingGet().WithPath("/api/v1/prn/export"))
+            .RespondWith(Response.Create().WithBodyAsJson(body));
+        var rows = CreateSubject(Context.HttpClient).ExportPrns(org, 2026, TestContext.Current.CancellationToken);
+        await Assert.ThrowsAsync<InvalidDataException>(async () =>
+            await rows.ToListAsync(TestContext.Current.CancellationToken)
+        );
+    }
+
+    [Theory]
+    [InlineData("ACCEPTED", "Accepted")]
+    [InlineData("CANCELLED", "Cancelled")]
+    [InlineData("AWAITINGACCEPTANCE", "AwaitingAcceptance")]
+    public async Task ExportValidatesAndMapsCompactRows(string providerStatus, string status)
+    {
+        var org = Guid.NewGuid();
+        var date = DateTime.UnixEpoch;
+        object[][] data =
+        [
+            ProviderFields.Split(','),
+            [
+                org,
+                "2026",
+                "A",
+                true,
+                providerStatus,
+                "Issuer",
+                "Recipient",
+                "ACC",
+                date,
+                false,
+                "Paper/board",
+                "R4",
+                5,
+                null!,
+                date,
+                "note",
+            ],
+        ];
+        WireMock
+            .Given(
+                Request
+                    .Create()
+                    .UsingGet()
+                    .WithPath("/api/v1/prn/export")
+                    .WithHeader("X-EPR-ORGANISATION", org.ToString())
+                    .WithParam("obligationYear", "2026")
+            )
+            .RespondWith(Response.Create().WithBodyAsJson(data));
+
+        var result = await CreateSubject(Context.HttpClient)
+            .ExportPrns(org, 2026, TestContext.Current.CancellationToken)
+            .SingleAsync(TestContext.Current.CancellationToken);
+        var query = WireMock.LogEntries.Single().RequestMessage!.RawQuery;
+        Uri.UnescapeDataString(query).Should().Contain($"fields={ProviderFields}");
+        result
+            .Should()
+            .Be(
+                new PrnExportRow(
+                    "A",
+                    "PERN",
+                    status,
+                    "Issuer",
+                    "Recipient",
+                    "ACC",
+                    date,
+                    false,
+                    2026,
+                    "Paper",
+                    "R4",
+                    5,
+                    status == "Accepted" ? date : null,
+                    status == "Cancelled" ? date : null,
+                    "note"
+                )
+            );
+    }
+
+    [Theory]
+    [InlineData("[]")]
+    [InlineData("[[\"wrong\"]]")]
+    public async Task ExportRejectsMissingOrUnexpectedHeader(string body)
+    {
+        WireMock
+            .Given(Request.Create().UsingGet().WithPath("/api/v1/prn/export"))
+            .RespondWith(Response.Create().WithBody(body));
+        var rows = CreateSubject(Context.HttpClient)
+            .ExportPrns(Guid.NewGuid(), 2026, TestContext.Current.CancellationToken);
+        await Assert.ThrowsAsync<InvalidDataException>(async () =>
+            await rows.ToListAsync(TestContext.Current.CancellationToken)
+        );
+    }
+
     [Fact]
     public async Task SearchPrns_WhenExactObligationYearSpecified_ShouldSendItIndependently()
     {

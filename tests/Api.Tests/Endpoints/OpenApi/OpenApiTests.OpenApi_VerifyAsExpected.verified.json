@@ -499,9 +499,9 @@
           {
             "name": "pageSize",
             "in": "query",
-            "description": "Items per page. Defaults to 20. Maximum 100, or 500 with obligationYear.",
+            "description": "Number of items per page, defaults to 20 if not specified, max 100",
             "schema": {
-              "maximum": 500,
+              "maximum": 100,
               "minimum": 1,
               "pattern": "^-?(?:0|[1-9]\\d*)$",
               "type": [
@@ -519,6 +519,110 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/PrnsPaged"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/organisations/{organisationId}/prns/export": {
+      "get": {
+        "tags": [
+          "PRNs"
+        ],
+        "summary": "Stream PRNs assigned to an obligation year",
+        "description": "Supply unique comma-separated fields in output order: number, type, status, issuedBy, issuedTo, accreditationNumber, issuedAt, decemberWaste, obligationYear, material, recyclingProcess, tonnage, acceptedAt, cancelledAt, issuerNote. NDJSON contains a header array, one array per note and a final count object.",
+        "operationId": "ExportOrganisationPrns",
+        "parameters": [
+          {
+            "name": "organisationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "obligationYear",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
+          },
+          {
+            "name": "fields",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/x-ndjson": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
