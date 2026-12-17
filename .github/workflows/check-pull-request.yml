@@ -138,7 +138,9 @@ jobs:
           docker compose -f compose/compose.ci-tools.yml run --rm --no-deps -T \
             -v "$RUNNER_TEMP/waste-obligations-image.tar:/scan/image.tar:ro" \
             -v "$GITHUB_WORKSPACE/TestResults:/reports" \
-            trivy image --input /scan/image.tar --exit-code 1 --severity HIGH,CRITICAL --scanners vuln,secret --format json --output /reports/trivy.json
+            -v "$GITHUB_WORKSPACE/.github/trivyignore.yaml:/scan/trivyignore.yaml:ro" \
+            trivy image --input /scan/image.tar --ignorefile /scan/trivyignore.yaml --show-suppressed \
+              --exit-code 1 --severity HIGH,CRITICAL --scanners vuln,secret --format json --output /reports/trivy.json
       - name: Check openapi with Vacuum
         id: openapi
         run: make lint-openapi
@@ -288,6 +290,9 @@ jobs:
                   critical = sum(f.get('Severity') == 'CRITICAL' for f in findings)
                   icon = '❌' if high or critical or state == 'failure' else '✅'
                   suffix = ' (scan failed)' if state == 'failure' and not (high or critical) else ''
+                  suppressed = sum(len(result.get('ExperimentalModifiedFindings') or []) for result in report['Results'])
+                  if suppressed:
+                      suffix += f' ({suppressed} suppressed, see trivy.json)'
                   return f'{icon} {critical} Critical, {high} High{suffix}'
               except (OSError, ValueError, TypeError, AttributeError):
                   return '❌ Scan failed (no usable report)'
