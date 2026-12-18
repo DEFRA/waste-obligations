@@ -67,6 +67,30 @@ public class ComplianceDeclarationServiceTests : IntegrationTestBase
     }
 
     [Fact]
+    public async Task Read_ById_WhenDatabasePrefersSecondaries_ShouldQueryThePrimary()
+    {
+        var database = GetMongoApplicationDatabase().WithReadPreference(ReadPreference.SecondaryPreferred);
+        var collection = database.GetCollection<ComplianceDeclaration>(nameof(ComplianceDeclaration));
+        var declarations = Substitute.For<IMongoCollection<ComplianceDeclaration>>();
+        declarations.Settings.Returns(collection.Settings);
+        declarations
+            .WithReadPreference(ReadPreference.Primary)
+            .Returns(collection.WithReadPreference(ReadPreference.Primary));
+        var context = Substitute.For<IDbContext>();
+        context.ComplianceDeclarations.Returns(declarations);
+        var subject = CreateSubject(database, context);
+        var created = await Subject.Create(
+            ComplianceDeclarationFixture.Default().Create(),
+            TestContext.Current.CancellationToken
+        );
+
+        var result = await subject.Read(created.Id.ToString(), TestContext.Current.CancellationToken);
+
+        result.Should().BeEquivalentTo(created);
+        declarations.Received(1).WithReadPreference(ReadPreference.Primary);
+    }
+
+    [Fact]
     public async Task Create_WhenInserted_ShouldBeFound()
     {
         var initial = await Subject.Create(
@@ -1398,9 +1422,9 @@ public class ComplianceDeclarationServiceTests : IntegrationTestBase
     private static TraceIdReader TraceIdReader() =>
         new(HeaderPropagationValues(), Options.Create(new TraceHeader { Name = TraceHeaderName }));
 
-    private static ComplianceDeclarationService CreateSubject(IMongoDatabase database)
+    private static ComplianceDeclarationService CreateSubject(IMongoDatabase database, IDbContext? context = null)
     {
-        var dbContext = CreateDbContext(database);
+        var dbContext = context ?? CreateDbContext(database);
 
         return new(
             dbContext,
