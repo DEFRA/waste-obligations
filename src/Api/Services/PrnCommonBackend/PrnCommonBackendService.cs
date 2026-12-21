@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Net;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
+using Defra.WasteObligations.Api.Consumers;
 using Defra.WasteObligations.Api.Data;
 using Defra.WasteObligations.Api.Dtos;
 using Defra.WasteObligations.Api.Utils.Http;
@@ -12,7 +13,7 @@ namespace Defra.WasteObligations.Api.Services.PrnCommonBackend;
 
 public class PrnCommonBackendService(HttpClient httpClient, ILogger<PrnCommonBackendService> logger)
     : IPrnCommonBackendService,
-        IBackgroundObligationCalculationSource
+        IBackgroundObligationCalculationService
 {
     private const string OrganisationHeaderName = "X-EPR-ORGANISATION";
     private const string UserHeaderName = "X-EPR-USER";
@@ -35,6 +36,40 @@ public class PrnCommonBackendService(HttpClient httpClient, ILogger<PrnCommonBac
             ?? throw new InvalidOperationException(
                 "PRN common backend returned an empty calculation records response."
             );
+    }
+
+    public async Task SendObligationCalculation(
+        ObligationCalculationPayload calculation,
+        CancellationToken cancellationToken
+    )
+    {
+        using var request = CreateOrganisationRequest(
+            HttpMethod.Post,
+            "api/v1/prn/obligationcalculations/cdp",
+            calculation.SubmitterOrganisationId
+        );
+        request.Content = JsonContent.Create(
+            new
+            {
+                SubmitterId = calculation.SubmitterOrganisationId,
+                calculation.SubmitterType,
+                calculation.ObligationYear,
+                calculation.CalculatedOn,
+                Producers = calculation.Producers.Select(producer => new
+                {
+                    OrganisationId = producer.ProducerOrganisationId,
+                    Materials = producer.Materials.Select(x => new
+                    {
+                        x.MaterialCode,
+                        Tonnage = x.InputTonnes,
+                        MaterialObligationValue = x.ObligationTonnes,
+                    }),
+                }),
+            }
+        );
+
+        using var response = await Send(request, cancellationToken);
+        response.EnsureSuccessStatusCode();
     }
 
     public async Task<IEnumerable<Obligation>> ReadObligations(
