@@ -47,6 +47,7 @@ public class ObligationCalculator(IOptions<ObligationCalculationOptions> options
         {
             if (
                 item.Date is DateOnly date
+                && date.Year == obligationYear
                 && item.Code is JoinerCodes.IndependentlyRegistered or JoinerCodes.GroupRegistration
             )
             {
@@ -69,8 +70,6 @@ public class ObligationCalculator(IOptions<ObligationCalculationOptions> options
         if (joined.Length == 1)
         {
             var date = joined[0].Date;
-            if (date.Year != obligationYear)
-                throw new ArgumentException("A qualifying join date must be in the obligation year");
             daysObligated = new DateOnly(obligationYear, 12, 31).DayNumber - date.DayNumber + 1;
         }
 

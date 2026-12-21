@@ -27,6 +27,8 @@ The [analytics vocabulary](../src/AuditEvents/Analytics/AnalyticsEventVocabulary
 
 ## Delivery and consumer responsibilities
 
+Deploy the PRN Common Backend endpoint `POST /api/v1/prn/obligationcalculations/cdp` before deploying the updated consumer. There is no separate switch for sending calculations. Drain pending calculation messages before rollout if they must stay out of the new endpoint. Deployment does not republish historical or unchanged calculations.
+
 Delivery follows the shared [capture and delivery](analytics-events.md#capture-and-delivery) guarantees, so consumers must deduplicate on `eventId`. Changes for one calculation can be ordered by `entityId` and `version`.
 
 ## Rollout prerequisites

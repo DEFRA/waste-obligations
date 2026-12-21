@@ -2,7 +2,9 @@ using System.Net;
 using System.Text.Json;
 using AutoFixture;
 using AwesomeAssertions;
+using Defra.WasteObligations.Api.Consumers;
 using Defra.WasteObligations.Api.Data;
+using Defra.WasteObligations.Api.Data.Entities;
 using Defra.WasteObligations.Api.Services.PrnCommonBackend;
 using Defra.WasteObligations.Api.Utils.Http;
 using Defra.WasteObligations.Api.Utils.Logging;
@@ -219,6 +221,97 @@ public class PrnCommonBackendServiceTests : WireMockTestBase
         request.RawQuery.Should().NotContain("acceptableIntoYear");
     }
 
+    [Theory]
+    [InlineData(HttpStatusCode.NoContent)]
+    [InlineData(HttpStatusCode.BadRequest)]
+    [InlineData(HttpStatusCode.InternalServerError)]
+    public async Task SendObligationCalculation_PostsOnlyPrnFieldsAndRequiresSuccess(HttpStatusCode status)
+    {
+        const string path = "/api/v1/prn/obligationcalculations/cdp";
+        var submitter = Guid.NewGuid();
+        var producer = Guid.NewGuid();
+        var calculation = new ObligationCalculationPayload
+        {
+            Id = "calculation",
+            Version = 2,
+            SchemaVersion = "v1.0",
+            SubmitterOrganisationId = submitter,
+            SubmitterType = ObligationSubmitterType.ComplianceScheme,
+            ObligationYear = 2026,
+            CalculatedOn = new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.Zero),
+            Producers =
+            [
+                new()
+                {
+                    ProducerOrganisationId = producer,
+                    DaysObligated = 100,
+                    Materials =
+                    [
+                        new()
+                        {
+                            MaterialCode = "PL",
+                            InputKilograms = 10340,
+                            InputTonnes = 10,
+                            ObligationTonnes = 5,
+                        },
+                        new()
+                        {
+                            MaterialCode = "AL",
+                            InputKilograms = 2000,
+                            InputTonnes = 2,
+                            ObligationTonnes = 1,
+                        },
+                    ],
+                },
+            ],
+        };
+        Services.Replace(
+            ServiceDescriptor.Singleton<IOptions<TraceHeader>>(
+                Options.Create(new TraceHeader { Name = TraceHeaderName })
+            )
+        );
+        await using var sp = Services.BuildServiceProvider();
+        var service = sp.GetRequiredService<IBackgroundObligationCalculationService>();
+        WireMock.StubTokenRequest();
+        WireMock
+            .Given(
+                Request
+                    .Create()
+                    .UsingPost()
+                    .WithPath(path)
+                    .WithHeader("X-EPR-ORGANISATION", submitter.ToString("D"))
+                    .WithHeader(TraceHeaderName, TraceId)
+            )
+            .RespondWith(Response.Create().WithStatusCode(status));
+
+        using var correlation = CorrelationContext.Begin(NullLogger.Instance, TraceId);
+        var send = () => service.SendObligationCalculation(calculation, TestContext.Current.CancellationToken);
+        if (status == HttpStatusCode.NoContent)
+            await send();
+        else
+            (await send.Should().ThrowAsync<HttpRequestException>()).Which.StatusCode.Should().Be(status);
+
+        var requests = WireMock.LogEntries.Where(x => x.RequestMessage?.Path == path).ToList();
+        var expected = $$"""
+            {
+              "submitterId": "{{submitter}}", "submitterType": "ComplianceScheme",
+              "obligationYear": 2026, "calculatedOn": "2026-01-02T03:04:05+00:00",
+              "producers": [{ "organisationId": "{{producer}}", "materials": [
+                { "materialCode": "PL", "tonnage": 10, "materialObligationValue": 5 },
+                { "materialCode": "AL", "tonnage": 2, "materialObligationValue": 1 }
+              ] }]
+            }
+            """;
+        requests.Should().NotBeEmpty();
+        foreach (var entry in requests)
+        {
+            JsonElement
+                .DeepEquals(JsonElement.Parse(entry.RequestMessage!.Body!), JsonElement.Parse(expected))
+                .Should()
+                .BeTrue();
+        }
+    }
+
     [Fact]
     public async Task BackgroundObligationCalculations_PropagatesCorrelationContext()
     {
@@ -228,7 +321,7 @@ public class PrnCommonBackendServiceTests : WireMockTestBase
             )
         );
         await using var sp = Services.BuildServiceProvider();
-        var source = sp.GetRequiredService<IBackgroundObligationCalculationSource>();
+        var service = sp.GetRequiredService<IBackgroundObligationCalculationService>();
         var organisationId = Guid.NewGuid();
         var path = $"/api/v1/prn/organisation/{organisationId:D}/obligation-calculations/2026";
         WireMock.StubTokenRequest();
@@ -237,7 +330,7 @@ public class PrnCommonBackendServiceTests : WireMockTestBase
             .RespondWith(Response.Create().WithHeader("Content-Type", "application/json").WithBody("[]"));
 
         using var correlation = CorrelationContext.Begin(NullLogger.Instance, TraceId);
-        var result = await source.ReadObligationCalculations(
+        var result = await service.ReadObligationCalculations(
             organisationId,
             2026,
             TestContext.Current.CancellationToken
