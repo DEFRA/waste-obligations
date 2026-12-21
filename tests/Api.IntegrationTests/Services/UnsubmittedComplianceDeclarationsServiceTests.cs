@@ -892,6 +892,5 @@ public class UnsubmittedOrganisationsServiceTests : IntegrationTestBase
             .With(x => x.SchemeOperatorName, schemeOperatorName)
             .With(x => x.ReferenceNumber, referenceNumber)
             .With(x => x.SourceFingerprint, name)
-            .With(x => x.RecyclingObligationsMet, true)
             .Create();
 }
