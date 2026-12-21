@@ -281,27 +281,27 @@ public class PartYearObligationCalculatorTests(ApiWebApplicationFactory factory)
     }
 
     [Theory]
-    [InlineData(2025, 12, 31)]
-    [InlineData(2027, 1, 1)]
-    [InlineData(2025, 11, 12)]
-    [InlineData(2025, 11, 13)]
-    public void QualifyingJoinOutsideObligationYear_ShouldThrow(int year, int month, int day)
+    [InlineData(2, 2025, 12, 31)]
+    [InlineData(3, 2027, 1, 1)]
+    [InlineData(2, 2024, 11, 12)]
+    [InlineData(3, 2024, 11, 13)]
+    public void JoinOutsideObligationYear_ShouldCalculateFullYear(int code, int year, int month, int day)
     {
-        var producer = Producer("PL", 100) with
+        var producer = Producer("PL", 100);
+        var joined = new LeaverJoinerEvent
         {
-            Events =
-            [
-                new()
-                {
-                    Code = 2,
-                    Action = EventAction.Joined,
-                    Date = new DateOnly(year, month, day),
-                },
-            ],
+            Code = code,
+            Action = EventAction.Joined,
+            Date = new DateOnly(year, month, day),
         };
-        var act = () => Calculator().Calculate(Submission(producer), 2026);
 
-        act.Should().Throw<ArgumentException>().WithMessage("*obligation year*");
+        var result = Calculator().Calculate(Submission(producer with { Events = [joined] }), 2026).Producers.Single();
+
+        result.DaysObligated.Should().Be(365);
+        result.Events.Should().BeEmpty();
+        result
+            .Materials.Should()
+            .BeEquivalentTo(Calculator().Calculate(Submission(producer), 2026).Producers.Single().Materials);
     }
 
     [Theory]
