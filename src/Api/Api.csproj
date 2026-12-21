@@ -35,11 +35,11 @@
     <PackageReference Include="Serilog.Sinks.Async" Version="2.2.0" />
     <PackageReference Include="Elastic.CommonSchema.Serilog" Version="9.0.0" />
     <PackageReference Include="Elastic.Serilog.Enrichers.Web" Version="9.0.0" />
-    <PackageReference Include="MongoDB.Driver.Authentication.AWS" Version="3.14.1" />
-    <PackageReference Include="MongoDB.Driver" Version="3.14.1" />
+    <PackageReference Include="MongoDB.Driver.Authentication.AWS" Version="3.14.2" />
+    <PackageReference Include="MongoDB.Driver" Version="3.14.2" />
     <PackageReference Include="Swashbuckle.AspNetCore.ReDoc" Version="10.3.1" />
     <PackageReference Include="Amazon.CloudWatch.EMF" Version="2.2.0" />
-    <PackageReference Include="AWSSDK.SQS" Version="4.1.0.3" />
+    <PackageReference Include="AWSSDK.SQS" Version="4.1.100.1" />
     <!-- added due to https://github.com/advisories/GHSA-q939-rpr3-3284 -->
     <PackageReference Include="SSH.NET" Version="2026.0.1" />
     <!-- added due to https://github.com/advisories/GHSA-pggp-6c3x-2xmx -->

@@ -27,6 +27,200 @@ namespace Defra.WasteObligations.Api.Tests.Services.PrnCommonBackend;
 
 public class PrnCommonBackendServiceTests : WireMockTestBase
 {
+    private const string ProviderFields =
+        "organisationId,obligationYear,prnNumber,isExport,prnStatus,issuedByOrg,organisationName,accreditationNumber,issueDate,decemberWaste,materialName,processToBeUsed,tonnageValue,statusUpdatedOn,lastUpdatedDate,issuerNotes";
+
+    private static PrnExportProjection Download =>
+        PrnExportProjection.Create(
+            "number,type,status,issuer.organisationName,recipient.displayName,accreditationNumber,issuedAt,decemberWaste,obligationYear,material,recyclingProcess,tonnage,audit.acceptedAt,audit.cancelledAt,additionalNotes,audit.updatedAt".Split(
+                ','
+            ),
+            "issuedAt[desc],number[asc]"
+        )!;
+
+    [Fact]
+    public void ExportResolvesOnlySelectedDependenciesAndDoesNotReturnSortKeys()
+    {
+        var export = PrnExportProjection.Create(
+            ["audit.rejectedAt", "audit.acceptedAt", "number"],
+            "issuer.organisationName[asc]"
+        )!;
+        export
+            .ProviderFields.Should()
+            .Equal("organisationId", "obligationYear", "prnNumber", "prnStatus", "statusUpdatedOn");
+        export.ProviderSort.Should().Be("issuedByOrg[asc]");
+        var org = Guid.NewGuid();
+        var date = DateTimeOffset.UnixEpoch;
+        var values = JsonSerializer.SerializeToElement(new object[] { org, "2026", "A", "REJECTED", date });
+        export.Read(values.EnumerateArray().ToArray(), org, 2026).Should().Equal(date, null, "A");
+    }
+
+    [Fact]
+    public void ExportMapsAdditionalPublicFieldsIncludingUnavailableRecipientDetails()
+    {
+        var export = PrnExportProjection.Create(
+            [
+                "recipient.organisationId",
+                "id",
+                "accreditationYear",
+                "reprocessingSite",
+                "reprocessorExporterAgency",
+                "authorisedBy.name",
+                "authorisedBy.position",
+                "audit.createdAt",
+                "recipient.name",
+                "recipient.tradingName",
+                "recipient.registrationType",
+            ],
+            null
+        )!;
+        export.ProviderSort.Should().BeNull();
+        var org = Guid.NewGuid();
+        var id = Guid.NewGuid();
+        var date = DateTimeOffset.UnixEpoch;
+        var values = JsonSerializer.SerializeToElement(
+            new object[] { org, "2026", id, "2025", "Site", "Agency", "Name", "Role", date }
+        );
+        export
+            .Read(values.EnumerateArray().ToArray(), org, 2026)
+            .Should()
+            .Equal(org, id, 2025, "Site", "Agency", "Name", "Role", date, null, null, null);
+    }
+
+    [Fact]
+    public void ExportRejectsMissingRequiredText()
+    {
+        var org = Guid.NewGuid();
+        var values = JsonSerializer.SerializeToElement(new object[] { org, "2026", "" });
+        var export = PrnExportProjection.Create(["number"], null)!;
+        Assert.Throws<InvalidDataException>(() => export.Read(values.EnumerateArray().ToArray(), org, 2026));
+    }
+
+    [Theory]
+    [InlineData("organisation")]
+    [InlineData("year")]
+    [InlineData("width")]
+    public async Task ExportRejectsRowsOutsideTheRequest(string mismatch)
+    {
+        var org = Guid.NewGuid();
+        var values = new object?[ProviderFields.Split(',').Length];
+        values[0] = mismatch == "organisation" ? Guid.NewGuid() : org;
+        values[1] = mismatch == "year" ? "2027" : "2026";
+        object?[][] body = [ProviderFields.Split(','), mismatch == "width" ? [] : values];
+        WireMock
+            .Given(Request.Create().UsingGet().WithPath("/api/v1/prn/export"))
+            .RespondWith(Response.Create().WithBodyAsJson(body));
+        var rows = CreateSubject(Context.HttpClient)
+            .ExportPrns(org, 2026, Download, TestContext.Current.CancellationToken);
+        await Assert.ThrowsAsync<InvalidDataException>(async () =>
+            await rows.ToListAsync(TestContext.Current.CancellationToken)
+        );
+    }
+
+    [Theory]
+    [InlineData("ACCEPTED", "Accepted")]
+    [InlineData("CANCELLED", "Cancelled")]
+    [InlineData("AWAITINGACCEPTANCE", "AwaitingAcceptance")]
+    public async Task ExportValidatesAndMapsCompactRows(string providerStatus, string status)
+    {
+        var org = Guid.NewGuid();
+        var date = DateTime.UnixEpoch;
+        object[][] data =
+        [
+            ProviderFields.Split(','),
+            [
+                org,
+                "2026",
+                "A",
+                true,
+                providerStatus,
+                "Issuer",
+                "Recipient",
+                "ACC",
+                date,
+                false,
+                "Paper/board",
+                "R4",
+                5,
+                date,
+                date,
+                "note",
+            ],
+        ];
+        WireMock
+            .Given(
+                Request
+                    .Create()
+                    .UsingGet()
+                    .WithPath("/api/v1/prn/export")
+                    .WithHeader("X-EPR-ORGANISATION", org.ToString())
+                    .WithParam("obligationYear", "2026")
+            )
+            .RespondWith(Response.Create().WithBodyAsJson(data));
+
+        var result = await CreateSubject(Context.HttpClient)
+            .ExportPrns(org, 2026, Download, TestContext.Current.CancellationToken)
+            .SingleAsync(TestContext.Current.CancellationToken);
+        var query = WireMock.LogEntries.Single().RequestMessage!.RawQuery;
+        Uri.UnescapeDataString(query).Should().Contain($"fields={ProviderFields}");
+        Uri.UnescapeDataString(query).Should().Contain("sort=issueDate[desc],prnNumber[asc]");
+        result
+            .Should()
+            .Equal(
+                "A",
+                "PERN",
+                status,
+                "Issuer",
+                "Recipient",
+                "ACC",
+                DateTimeOffset.UnixEpoch,
+                false,
+                2026,
+                "Paper",
+                "R4",
+                5,
+                status == "Accepted" ? DateTimeOffset.UnixEpoch : null,
+                status == "Cancelled" ? DateTimeOffset.UnixEpoch : null,
+                "note",
+                DateTimeOffset.UnixEpoch
+            );
+    }
+
+    [Theory]
+    [InlineData("[]")]
+    [InlineData("[[\"wrong\"]]")]
+    public async Task ExportRejectsMissingOrUnexpectedHeader(string body)
+    {
+        WireMock
+            .Given(Request.Create().UsingGet().WithPath("/api/v1/prn/export"))
+            .RespondWith(Response.Create().WithBody(body));
+        var rows = CreateSubject(Context.HttpClient)
+            .ExportPrns(Guid.NewGuid(), 2026, Download, TestContext.Current.CancellationToken);
+        await Assert.ThrowsAsync<InvalidDataException>(async () =>
+            await rows.ToListAsync(TestContext.Current.CancellationToken)
+        );
+    }
+
+    [Fact]
+    public async Task SearchPrns_WhenExactObligationYearSpecified_ShouldSendItIndependently()
+    {
+        var subject = CreateSubject(Context.HttpClient);
+        var search = new PrnSearchRequest
+        {
+            Page = 2,
+            PageSize = 100,
+            ObligationYear = 2025,
+        };
+        WireMock.StubPrnCommonBackendPrnSearchRequest(search);
+
+        await subject.SearchPrns(Guid.NewGuid(), search, TestContext.Current.CancellationToken);
+
+        var request = WireMock.LogEntries.Single(x => x.RequestMessage?.Path == "/api/v1/prn/search").RequestMessage;
+        request.Should().NotBeNull();
+        request.RawQuery.Should().Contain("obligationYear=2025");
+        request.RawQuery.Should().NotContain("acceptableIntoYear");
+    }
+
     [Theory]
     [InlineData(HttpStatusCode.NoContent)]
     [InlineData(HttpStatusCode.BadRequest)]
@@ -683,6 +877,20 @@ public class PrnCommonBackendServiceTests : WireMockTestBase
     }
 
     [Fact]
+    public async Task SearchPrns_ShouldOptOutOfUnusedSuggestions()
+    {
+        var subject = CreateSubject(Context.HttpClient);
+        var search = new PrnSearchRequest { Page = 2, PageSize = 20 };
+        WireMock.StubPrnCommonBackendPrnSearchRequest(search);
+
+        await subject.SearchPrns(Guid.NewGuid(), search, TestContext.Current.CancellationToken);
+
+        var request = WireMock.LogEntries.Single(x => x.RequestMessage?.Path == "/api/v1/prn/search").RequestMessage;
+        request.Should().NotBeNull();
+        request.RawQuery.Should().Contain("includeTypeAhead=false");
+    }
+
+    [Fact]
     public async Task SearchPrns_WhenAcceptableIntoYearIsSpecified_ShouldSendIt()
     {
         var subject = CreateSubject(Context.HttpClient);
@@ -716,6 +924,7 @@ public class PrnCommonBackendServiceTests : WireMockTestBase
         var request = WireMock.LogEntries.Single(x => x.RequestMessage?.Path == "/api/v1/prn/search").RequestMessage;
         request.Should().NotBeNull();
         request.RawQuery.Should().NotContain("acceptableIntoYear");
+        request.RawQuery.Should().NotContain("obligationYear");
     }
 
     [Fact]

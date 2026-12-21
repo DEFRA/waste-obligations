@@ -10,6 +10,13 @@ namespace Defra.WasteObligations.Testing.Fakes;
 
 public class FakePrnCommonBackendService : IPrnCommonBackendService
 {
+    public IAsyncEnumerable<object?[]> ExportPrns(
+        Guid organisationId,
+        int year,
+        PrnExportProjection projection,
+        CancellationToken cancellationToken
+    ) => AsyncEnumerable.Empty<object?[]>();
+
     public Task<IReadOnlyList<ObligationCalculationResponse>> ReadObligationCalculations(
         Guid organisationId,
         int year,

@@ -1,0 +1,9 @@
+vulnerabilities:
+  - id: CVE-2026-150246
+    expired_at: 2026-12-18
+    statement: >-
+      Ubuntu fixed shadow in 1:4.13+dfsg1-4ubuntu3.4.
+      Remove once Trivy picks up https://ubuntu.com/security/notices/USN-9867-1
+    purls:
+      - pkg:deb/ubuntu/login@4.13%2Bdfsg1-4ubuntu3.4?arch=amd64&distro=ubuntu-24.04&epoch=1
+      - pkg:deb/ubuntu/passwd@4.13%2Bdfsg1-4ubuntu3.4?arch=amd64&distro=ubuntu-24.04&epoch=1

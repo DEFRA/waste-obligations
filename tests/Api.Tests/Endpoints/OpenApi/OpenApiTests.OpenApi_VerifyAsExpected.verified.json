@@ -467,6 +467,21 @@
             }
           },
           {
+            "name": "obligationYear",
+            "in": "query",
+            "description": "Only PRNs assigned to this obligation year, in any status",
+            "schema": {
+              "maximum": 2050,
+              "minimum": 2023,
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
+          },
+          {
             "name": "page",
             "in": "query",
             "description": "Page number (1-based), defaults to 1 if not specified",
@@ -484,7 +499,7 @@
           {
             "name": "pageSize",
             "in": "query",
-            "description": "Number of items per page, defaults to 20 if not specified, max of 100",
+            "description": "Number of items per page, defaults to 20 if not specified, max 100",
             "schema": {
               "maximum": 100,
               "minimum": 1,
@@ -504,6 +519,117 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/PrnsPaged"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/organisations/{organisationId}/prns/export": {
+      "get": {
+        "tags": [
+          "PRNs"
+        ],
+        "summary": "Stream PRNs assigned to an obligation year",
+        "description": "Supply unique comma-separated fields in output order: recipient.organisationId, obligationYear, number, type, status, issuer.organisationName, recipient.displayName, accreditationNumber, issuedAt, decemberWaste, material, recyclingProcess, tonnage, audit.acceptedAt, audit.cancelledAt, audit.rejectedAt, audit.updatedAt, additionalNotes, id, accreditationYear, reprocessingSite, reprocessorExporterAgency, authorisedBy.name, authorisedBy.position, audit.createdAt, recipient.name, recipient.tradingName, recipient.registrationType. Optional sort uses field[asc],field[desc]. Sortable fields: obligationYear, number, issuer.organisationName, recipient.displayName, accreditationNumber, issuedAt, decemberWaste, tonnage, audit.updatedAt, accreditationYear, audit.createdAt. Default: issuedAt[desc],number[asc]. NDJSON contains a header array, one array per note and a final count object.",
+        "operationId": "ExportOrganisationPrns",
+        "parameters": [
+          {
+            "name": "organisationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "obligationYear",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
+          },
+          {
+            "name": "fields",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/x-ndjson": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }

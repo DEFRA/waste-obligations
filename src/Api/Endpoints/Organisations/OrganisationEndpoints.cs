@@ -12,6 +12,7 @@ public static class OrganisationEndpoints
         app.MapPrnRead();
         app.MapPrnUpdate();
         app.MapPrnsUpdate();
+        app.MapPrnsExport();
         app.MapPrnsSearch();
 
         app.MapComplianceDeclarationsCreate();

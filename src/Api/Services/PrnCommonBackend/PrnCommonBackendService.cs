@@ -1,7 +1,10 @@
 using System.Globalization;
 using System.Net;
+using System.Runtime.CompilerServices;
+using System.Text.Json;
 using Defra.WasteObligations.Api.Consumers;
 using Defra.WasteObligations.Api.Data;
+using Defra.WasteObligations.Api.Dtos;
 using Defra.WasteObligations.Api.Utils.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.WebUtilities;
@@ -123,6 +126,52 @@ public class PrnCommonBackendService(HttpClient httpClient, ILogger<PrnCommonBac
         return await response.Content.ReadFromJsonAsync<PrnData>(cancellationToken);
     }
 
+    public async IAsyncEnumerable<object?[]> ExportPrns(
+        Guid organisationId,
+        int year,
+        PrnExportProjection projection,
+        [EnumeratorCancellation] CancellationToken cancellationToken
+    )
+    {
+        var query = new Dictionary<string, string?>
+        {
+            ["obligationYear"] = year.ToString(CultureInfo.InvariantCulture),
+            ["fields"] = string.Join(',', projection.ProviderFields),
+        };
+        if (projection.ProviderSort is not null)
+            query["sort"] = projection.ProviderSort;
+
+        var url = QueryHelpers.AddQueryString("api/v1/prn/export", query);
+        using var request = CreateOrganisationRequest(HttpMethod.Get, url, organisationId);
+        using var response = await httpClient.SendAsync(
+            request,
+            HttpCompletionOption.ResponseHeadersRead,
+            cancellationToken
+        );
+        response.EnsureSuccessStatusCode();
+        await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
+        var rows = JsonSerializer.DeserializeAsyncEnumerable<JsonElement[]>(
+            stream,
+            cancellationToken: cancellationToken
+        );
+        await using var reader = rows.GetAsyncEnumerator(cancellationToken);
+        if (
+            !await reader.MoveNextAsync()
+            || reader.Current is not { } header
+            || !header.Select(x => x.GetString()).SequenceEqual(projection.ProviderFields)
+        )
+            throw new InvalidDataException("Unexpected PRN export columns.");
+
+        while (await reader.MoveNextAsync())
+        {
+            yield return projection.Read(
+                reader.Current ?? throw new InvalidDataException("Missing PRN row."),
+                organisationId,
+                year
+            );
+        }
+    }
+
     public async Task<PrnSearchResponse> SearchPrns(
         Guid organisationId,
         PrnSearchRequest search,
@@ -135,10 +184,12 @@ public class PrnCommonBackendService(HttpClient httpClient, ILogger<PrnCommonBac
             {
                 ["page"] = search.Page.ToString(CultureInfo.InvariantCulture),
                 ["pageSize"] = search.PageSize.ToString(CultureInfo.InvariantCulture),
+                ["includeTypeAhead"] = "false",
                 ["search"] = search.Search,
                 ["filterBy"] = search.FilterBy,
                 ["sortBy"] = search.SortBy,
                 ["acceptableIntoYear"] = search.AcceptableIntoYear?.ToString(CultureInfo.InvariantCulture),
+                ["obligationYear"] = search.ObligationYear?.ToString(CultureInfo.InvariantCulture),
             }
         );
         var request = CreateOrganisationRequest(HttpMethod.Get, path, organisationId);

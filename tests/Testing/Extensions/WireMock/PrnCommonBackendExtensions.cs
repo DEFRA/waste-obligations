@@ -171,7 +171,8 @@ public static class PrnCommonBackendExtensions
             .UsingGet()
             .WithPath("/api/v1/prn/search")
             .WithParam("page", search.Page.ToString())
-            .WithParam("pageSize", search.PageSize.ToString());
+            .WithParam("pageSize", search.PageSize.ToString())
+            .WithParam("includeTypeAhead", "false");
 
         if (search.SortBy is not null)
             request = request.WithParam("sortBy", search.SortBy);
@@ -181,6 +182,9 @@ public static class PrnCommonBackendExtensions
 
         if (search.FilterBy is not null)
             request = request.WithParam("filterBy", search.FilterBy);
+
+        if (search.ObligationYear is { } obligationYear)
+            request = request.WithParam("obligationYear", obligationYear.ToString());
 
         if (search.AcceptableIntoYear is { } acceptableIntoYear)
             request = request.WithParam("acceptableIntoYear", acceptableIntoYear.ToString());
@@ -212,6 +216,7 @@ public static class PrnCommonBackendExtensions
         {
             ExactParam("page", search.Page.ToString()),
             ExactParam("pageSize", search.PageSize.ToString()),
+            ExactParam("includeTypeAhead", "false"),
         };
 
         if (search.SortBy is not null)
@@ -222,6 +227,9 @@ public static class PrnCommonBackendExtensions
 
         if (search.FilterBy is not null)
             parameters.Add(ExactParam("filterBy", search.FilterBy));
+
+        if (search.ObligationYear is { } obligationYear)
+            parameters.Add(ExactParam("obligationYear", obligationYear.ToString()));
 
         if (search.AcceptableIntoYear is { } acceptableIntoYear)
             parameters.Add(ExactParam("acceptableIntoYear", acceptableIntoYear.ToString()));
@@ -238,6 +246,37 @@ public static class PrnCommonBackendExtensions
                         r.WithHeader("Authorization", $"Bearer {accessToken}");
                 })
                 .WithResponse(r => r.WithStatusCode(statusCode).WithBodyAsJson(response))
+        );
+
+        var status = await builder.BuildAndPostAsync(TestContext.Current.CancellationToken);
+        status.Guid.Should().NotBeNull();
+    }
+
+    public static async Task StubPrnExport(
+        this IWireMockAdminApi wireMock,
+        Guid organisationId,
+        string accessToken,
+        int year,
+        string sort,
+        object[][] rows
+    )
+    {
+        var builder = wireMock.GetMappingBuilder();
+        builder.Given(x =>
+            x.WithRequest(r =>
+                    r.UsingGet()
+                        .WithPath("/api/v1/prn/export")
+                        .WithHeader("X-EPR-ORGANISATION", organisationId.ToString("D"))
+                        .WithHeader("Authorization", $"Bearer {accessToken}")
+                        .WithParams(() =>
+                            new List<ParamModel>
+                            {
+                                ExactParam("obligationYear", year.ToString()),
+                                ExactParam("sort", sort),
+                            }
+                        )
+                )
+                .WithResponse(r => r.WithStatusCode(HttpStatusCode.OK).WithBodyAsJson(rows))
         );
 
         var status = await builder.BuildAndPostAsync(TestContext.Current.CancellationToken);
