@@ -140,6 +140,10 @@ Set configuration on the API container in the target environment; local Compose 
 
 Each scheduled handoff creates the instruction and records the occurrence in one MongoDB transaction. Hosts that observed an occurrence retry a failed handoff until the next occurrence is due. If every host that observed it stops before the handoff commits, the occurrence is not replayed. The MongoDB deployment must support transactions, including creation of the scheduler state collection during the first handoff. The transaction uses the configured `Mongo:TransactionTimeoutSeconds` budget (five seconds by default). Scheduled jobs must use the supplied session for durable handoff; external calls and other nontransactional effects belong in the processing worker after commit.
 
+## HTTP retry logging
+
+The [HTTP resilience pipeline](src/Api/Utils/Http/HttpClientBuilderExtensions.cs) uses Polly’s execution attempt log to report each retryable failure once. For extra diagnostics, set `OnRetrySeverity` or `OnAttemptTimeoutSeverity` in the integration’s existing [appsettings section](src/Api/appsettings.json). Both [options](src/Api/Utils/Http/HttpResilienceOptions.cs) default to `None`. For example, `PrnCommonBackend__OnRetrySeverity=Information` adds a log when Polly schedules a retry for that backend. Token requests use the shared `OAuth2Client` section.
+
 ## System health checks
 
 The [.NET health-check CLI](tools/healthcheck/README.md) checks configurable services and their dependencies. Configure service addresses in `tools/healthcheck/appsettings.json` and credentials in the Git-ignored `tools/healthcheck/.env` file.
