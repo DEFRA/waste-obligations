@@ -344,6 +344,27 @@ public class PartYearObligationCalculatorTests(ApiWebApplicationFactory factory)
     [Theory]
     [InlineData(2)]
     [InlineData(3)]
+    public void HistoricalAndCurrentYearJoinsWithSameCode_ShouldProrateOnlyFromCurrentJoin(int code)
+    {
+        var historical = new LeaverJoinerEvent
+        {
+            Code = code,
+            Action = EventAction.Joined,
+            Date = new DateOnly(2024, 3, 1),
+        };
+        var current = historical with { Date = new DateOnly(2026, 7, 1) };
+        var producer = Producer("PL", 100) with { Events = [historical, current] };
+
+        var result = Calculator().Calculate(Submission(producer), 2026).Producers.Single();
+
+        result.Events.Should().ContainSingle().Which.Should().BeEquivalentTo(current);
+        result.DaysObligated.Should().Be(184);
+        result.Materials.Single().ObligationTonnes.Should().Be(29);
+    }
+
+    [Theory]
+    [InlineData(2)]
+    [InlineData(3)]
     public void MultipleQualifyingJoinedEvents_ShouldThrow(int secondCode)
     {
         var joined = new LeaverJoinerEvent
