@@ -150,7 +150,7 @@ public class PackagingCalculationTests : IntegrationTestBase
     }
 
     [Fact]
-    public async Task Process_Code02DirectRegistrant_SavesProratedObligationAgainstSubmitterProducer()
+    public async Task Process_Code02DirectRegistrantWithHistoricalJoin_SavesOnlyCurrentYearJoinAndProrates()
     {
         var submission = new ApprovedSubmission
         {
@@ -162,6 +162,12 @@ public class PackagingCalculationTests : IntegrationTestBase
                 {
                     Events =
                     [
+                        new()
+                        {
+                            Code = 3,
+                            Action = EventAction.Joined,
+                            Date = new DateOnly(2023, 11, 12),
+                        },
                         new()
                         {
                             Code = 2,
@@ -181,6 +187,7 @@ public class PackagingCalculationTests : IntegrationTestBase
         saved.SubmitterType.Should().Be(ObligationSubmitterType.DirectRegistrant);
         var producer = saved.Producers.Should().ContainSingle().Which;
         producer.ProducerOrganisationId.Should().Be(SubmitterId);
+        producer.Events.Should().ContainSingle().Which.Code.Should().Be(2);
         producer.DaysObligated.Should().Be(183);
         producer
             .Materials.Should()
@@ -510,10 +517,8 @@ public class PackagingCalculationTests : IntegrationTestBase
         (await Read(laterId)).ObligationYear.Should().Be(2026);
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task Process_WhenCalculationFails_ShouldPreservePreviousAndContinue(bool multipleJoins)
+    [Fact]
+    public async Task Process_WhenMultipleJoinsInObligationYear_ShouldPreservePreviousAndContinue()
     {
         await Processor(
                 Source(ApprovedSubmissionFixture.Default().With(x => x.SubmitterOrganisationId, SubmitterId).Create())
@@ -533,31 +538,20 @@ public class PackagingCalculationTests : IntegrationTestBase
                         .Default()
                         .With(
                             x => x.Events,
-                            multipleJoins
-                                ?
-                                [
-                                    new LeaverJoinerEvent
-                                    {
-                                        Code = 2,
-                                        Action = EventAction.Joined,
-                                        Date = new DateOnly(2026, 7, 1),
-                                    },
-                                    new LeaverJoinerEvent
-                                    {
-                                        Code = 3,
-                                        Action = EventAction.Joined,
-                                        Date = new DateOnly(2026, 8, 1),
-                                    },
-                                ]
-                                :
-                                [
-                                    new LeaverJoinerEvent
-                                    {
-                                        Code = 2,
-                                        Action = EventAction.Joined,
-                                        Date = new DateOnly(2025, 11, 12),
-                                    },
-                                ]
+                            [
+                                new LeaverJoinerEvent
+                                {
+                                    Code = 2,
+                                    Action = EventAction.Joined,
+                                    Date = new DateOnly(2026, 7, 1),
+                                },
+                                new LeaverJoinerEvent
+                                {
+                                    Code = 3,
+                                    Action = EventAction.Joined,
+                                    Date = new DateOnly(2026, 8, 1),
+                                },
+                            ]
                         )
                         .Create(),
                 ]
