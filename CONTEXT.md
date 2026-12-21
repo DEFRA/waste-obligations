@@ -40,7 +40,7 @@ Use the language below across code, tests and discussions. The linked sources de
 
 **Submitted, Accepted and Cancelled declaration**: The declaration lifecycle states. “Pending” is a presentation label for `Submitted`, not a separate state. Qualify “accepted” because accepting a declaration and accepting a PRN are separate actions. “Unsubmitted” is not a declaration state. See the [declaration lifecycle](src/Api/Data/Entities/ComplianceDeclaration.cs) and [view mapping](docs/unsubmitted-compliance-declarations-design.md).
 
-**Unsubmitted organisation**: An eligible organisation with no Submitted or Accepted declaration for its obligation year and registration type; a Cancelled declaration does not suppress it. The unsubmitted view additionally requires registered status and a resolved reference number. See [eligibility visibility](src/Api/Services/UnsubmittedEligibilityVisibilityService.cs).
+**Unsubmitted organisation**: An eligible organisation with no Submitted or Accepted declaration for its obligation year and registration type; a Cancelled declaration does not suppress it. The unsubmitted view additionally requires registered status, a resolved reference number and a known recycling obligations met value (Met or Not met); an unknown value is left out of the search until it is known. See [eligibility visibility](src/Api/Services/UnsubmittedEligibilityVisibilityService.cs).
 
 **Obligation coverage percentage**: The rounded, equally weighted average of coverage for materials with status data, capped at 99 when any material is `NotMet`. It is not a ratio of overall tonnages. See the [coverage decision](docs/adr/0006-derived-obligation-coverage.md) and [calculator](src/Api/Data/Entities/ObligationCoveragePercentageCalculator.cs).
 

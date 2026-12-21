@@ -394,6 +394,75 @@ public class UnsubmittedOrganisationsServiceTests : IntegrationTestBase
     }
 
     [Fact]
+    public async Task Search_WhenRecyclingObligationsStatusIsUnknown_ShouldLeaveTheOrganisationOut()
+    {
+        const string generation = "generation";
+        var metOrganisationId = Guid.NewGuid();
+        var notMetOrganisationId = Guid.NewGuid();
+        await SetReadySnapshot(generation);
+        await OrganisationComplianceDeclarationEligibilities.InsertManyAsync(
+            [
+                Eligibility(metOrganisationId, generation, "Met Packaging", "100001") with
+                {
+                    RecyclingObligationsMet = true,
+                },
+                Eligibility(notMetOrganisationId, generation, "Not Met Packaging", "100002") with
+                {
+                    RecyclingObligationsMet = false,
+                },
+                Eligibility(Guid.NewGuid(), generation, "Unknown Packaging", "100003") with
+                {
+                    RecyclingObligationsMet = null,
+                },
+                Eligibility(Guid.NewGuid(), generation, "Unknown Packaging Two", "100004") with
+                {
+                    RecyclingObligationsMet = null,
+                },
+            ],
+            cancellationToken: TestContext.Current.CancellationToken
+        );
+        var subject = CreateSubject();
+
+        var firstPage = await Search(
+            subject,
+            2026,
+            [RegistrationType.DirectProducer],
+            null,
+            null,
+            page: 1,
+            pageSize: 1,
+            TestContext.Current.CancellationToken
+        );
+        var secondPage = await Search(
+            subject,
+            2026,
+            [RegistrationType.DirectProducer],
+            null,
+            null,
+            page: 2,
+            pageSize: 1,
+            TestContext.Current.CancellationToken
+        );
+        var searched = await Search(
+            subject,
+            2026,
+            [RegistrationType.DirectProducer],
+            "Packaging",
+            null,
+            page: 1,
+            pageSize: 20,
+            TestContext.Current.CancellationToken
+        );
+
+        firstPage.Total.Should().Be(2);
+        firstPage.Rows.Should().ContainSingle().Which.OrganisationId.Should().Be(metOrganisationId);
+        secondPage.Total.Should().Be(2);
+        secondPage.Rows.Should().ContainSingle().Which.OrganisationId.Should().Be(notMetOrganisationId);
+        searched.Total.Should().Be(2);
+        searched.Rows.Select(x => x.OrganisationId).Should().BeEquivalentTo([metOrganisationId, notMetOrganisationId]);
+    }
+
+    [Fact]
     public async Task Search_WhenRowsHaveDifferentSortValues_ShouldUseTheRequestedIndexedOrder()
     {
         const string generation = "generation";
@@ -823,5 +892,6 @@ public class UnsubmittedOrganisationsServiceTests : IntegrationTestBase
             .With(x => x.SchemeOperatorName, schemeOperatorName)
             .With(x => x.ReferenceNumber, referenceNumber)
             .With(x => x.SourceFingerprint, name)
+            .With(x => x.RecyclingObligationsMet, true)
             .Create();
 }
