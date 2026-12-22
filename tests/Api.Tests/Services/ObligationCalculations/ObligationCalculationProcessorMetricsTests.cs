@@ -94,7 +94,9 @@ public class ObligationCalculationProcessorMetricsTests
             });
         var subject = Processor(source, metrics, time);
 
-        await Assert.ThrowsAsync<HttpRequestException>(() => subject.Process(Instruction(), CancellationToken.None));
+        await Assert.ThrowsAsync<HttpRequestException>(() =>
+            subject.Process(Instruction(), TestContext.Current.CancellationToken)
+        );
 
         metrics.Received(1).FetchDuration(TimeSpan.FromSeconds(3));
         metrics.Received(1).Instruction(CalculationInstructionOutcome.PackagingFailure);
@@ -175,6 +177,128 @@ public class ObligationCalculationProcessorMetricsTests
         metrics.DidNotReceive().Instruction(Arg.Any<CalculationInstructionOutcome>());
     }
 
+    [Fact]
+    public async Task Process_RecordsSubmitterCountsAndInstructionDuration()
+    {
+        var time = new FakeTimeProvider();
+        var created = Submission();
+        var updated = Submission();
+        var unchanged = Submission();
+        var failing = Submission();
+        var source = Substitute.For<IWastePackagingService>();
+        source
+            .Read(2025, Arg.Any<CancellationToken>())
+            .Returns(_ =>
+            {
+                time.Advance(TimeSpan.FromSeconds(3));
+                return new PackagingResponse { Items = [created, updated, unchanged, failing] };
+            });
+        var calculator = Substitute.For<IObligationCalculator>();
+        calculator
+            .Calculate(Arg.Any<ApprovedSubmission>(), 2026)
+            .Returns(call =>
+            {
+                var submission = call.Arg<ApprovedSubmission>();
+                if (submission == failing)
+                    throw new ArgumentException("Bad packaging data");
+
+                return new ObligationCalculation
+                {
+                    SubmitterOrganisationId = submission.SubmitterOrganisationId,
+                    SubmitterType = submission.SubmitterType,
+                    ObligationYear = 2026,
+                    CalculatedOn = DateTime.UtcNow,
+                    Producers = [],
+                };
+            });
+        var outcomes = new Dictionary<Guid, CalculationSaveOutcome>
+        {
+            [created.SubmitterOrganisationId] = CalculationSaveOutcome.Created,
+            [updated.SubmitterOrganisationId] = CalculationSaveOutcome.Updated,
+            [unchanged.SubmitterOrganisationId] = CalculationSaveOutcome.Unchanged,
+        };
+        var calculations = Substitute.For<IObligationCalculationService>();
+        calculations
+            .SaveWithOutcome(Arg.Any<ObligationCalculation>(), Arg.Any<CancellationToken>())
+            .Returns(call =>
+            {
+                var calculation = call.Arg<ObligationCalculation>();
+                time.Advance(TimeSpan.FromSeconds(1));
+
+                return new CalculationSaveResult(calculation, outcomes[calculation.SubmitterOrganisationId]);
+            });
+        var instructions = Substitute.For<IObligationCalculationInstructionService>();
+        var metrics = Substitute.For<IObligationCalculationMetrics>();
+        var instruction = Instruction();
+        var subject = new ObligationCalculationProcessor(
+            source,
+            calculator,
+            calculations,
+            instructions,
+            metrics,
+            time,
+            NullLogger<ObligationCalculationProcessor>.Instance
+        );
+
+        await subject.Process(instruction, TestContext.Current.CancellationToken);
+
+        await instructions
+            .Received(1)
+            .RecordSubmitters(
+                instruction.Id,
+                new ObligationCalculationSubmitterCounts
+                {
+                    Created = 1,
+                    Updated = 1,
+                    Unchanged = 1,
+                    Failed = 1,
+                },
+                Arg.Any<CancellationToken>()
+            );
+        metrics.Received(1).InstructionDuration(TimeSpan.FromSeconds(6));
+        metrics.Received(1).Instruction(CalculationInstructionOutcome.SubmitterErrors);
+    }
+
+    [Fact]
+    public async Task PackagingFailure_RecordsInstructionDurationWithoutSubmitterCounts()
+    {
+        var time = new FakeTimeProvider();
+        var source = Substitute.For<IWastePackagingService>();
+        source
+            .Read(2025, Arg.Any<CancellationToken>())
+            .Returns<PackagingResponse>(_ =>
+            {
+                time.Advance(TimeSpan.FromSeconds(2));
+                throw new HttpRequestException("Packaging API unavailable");
+            });
+        var instructions = Substitute.For<IObligationCalculationInstructionService>();
+        var metrics = Substitute.For<IObligationCalculationMetrics>();
+        var subject = new ObligationCalculationProcessor(
+            source,
+            Substitute.For<IObligationCalculator>(),
+            Substitute.For<IObligationCalculationService>(),
+            instructions,
+            metrics,
+            time,
+            NullLogger<ObligationCalculationProcessor>.Instance
+        );
+
+        await Assert.ThrowsAsync<HttpRequestException>(() => subject.Process(Instruction(), CancellationToken.None));
+
+        metrics.Received(1).InstructionDuration(TimeSpan.FromSeconds(2));
+        await instructions
+            .DidNotReceiveWithAnyArgs()
+            .RecordSubmitters(default, default!, TestContext.Current.CancellationToken);
+    }
+
+    private static ApprovedSubmission Submission() =>
+        new()
+        {
+            SubmitterOrganisationId = Guid.NewGuid(),
+            SubmitterType = ObligationSubmitterType.DirectRegistrant,
+            Producers = [],
+        };
+
     private static ObligationCalculationProcessor Processor(
         IWastePackagingService source,
         IObligationCalculationMetrics metrics,
@@ -184,6 +308,7 @@ public class ObligationCalculationProcessorMetricsTests
             source,
             Substitute.For<IObligationCalculator>(),
             Substitute.For<IObligationCalculationService>(),
+            Substitute.For<IObligationCalculationInstructionService>(),
             metrics,
             time,
             NullLogger<ObligationCalculationProcessor>.Instance

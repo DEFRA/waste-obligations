@@ -2,6 +2,7 @@ using System.Diagnostics;
 using Defra.WasteObligations.Api.Data;
 using Defra.WasteObligations.Api.Data.Entities;
 using Defra.WasteObligations.AuditEvents.Logging;
+using MongoDB.Bson;
 using MongoDB.Driver;
 
 namespace Defra.WasteObligations.Api.Services.ObligationCalculations;
@@ -82,4 +83,18 @@ public class ObligationCalculationInstructionService(IMongoDatabase database, Ti
             }
         }
     }
+
+    public async Task<ObligationCalculationInstruction?> Get(ObjectId id, CancellationToken cancellationToken) =>
+        await _instructions.Find(x => x.Id == id).SingleOrDefaultAsync(cancellationToken);
+
+    public Task RecordSubmitters(
+        ObjectId id,
+        ObligationCalculationSubmitterCounts submitters,
+        CancellationToken cancellationToken
+    ) =>
+        _instructions.UpdateOneAsync(
+            x => x.Id == id,
+            Builders<ObligationCalculationInstruction>.Update.Set(x => x.Submitters, submitters),
+            cancellationToken: cancellationToken
+        );
 }

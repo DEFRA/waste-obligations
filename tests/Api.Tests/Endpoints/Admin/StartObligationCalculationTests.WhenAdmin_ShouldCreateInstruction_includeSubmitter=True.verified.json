@@ -5,5 +5,8 @@
   "correlationId": "request-123",
   "status": "Pending",
   "failureCount": 0,
-  "createdAt": "DateTimeOffset_1"
+  "createdAt": "DateTimeOffset_1",
+  "startedAt": null,
+  "completedAt": null,
+  "submitters": null
 }

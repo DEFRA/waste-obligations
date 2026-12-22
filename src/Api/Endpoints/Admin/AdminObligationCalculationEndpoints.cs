@@ -5,6 +5,7 @@ using Defra.WasteObligations.Api.Utils.Logging;
 using Defra.WasteObligations.AuditEvents.Logging;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
+using MongoDB.Bson;
 using Dtos = Defra.WasteObligations.Api.Dtos;
 
 namespace Defra.WasteObligations.Api.Endpoints.Admin;
@@ -14,6 +15,23 @@ public static class AdminObligationCalculationEndpoints
     public static void MapAdminObligationCalculationEndpoints(this IEndpointRouteBuilder app)
     {
         app.MapPost("obligation-calculations", Handle).ExcludeFromDescription();
+        app.MapGet("obligation-calculations/{id}", HandleRead).ExcludeFromDescription();
+    }
+
+    private static async Task<IResult> HandleRead(
+        string id,
+        [FromServices] IObligationCalculationInstructionService instructions,
+        CancellationToken cancellationToken
+    )
+    {
+        if (!ObjectId.TryParse(id, out var instructionId))
+            return Results.NotFound();
+
+        var instruction = await instructions.Get(instructionId, cancellationToken);
+
+        return instruction is null
+            ? Results.NotFound()
+            : new EntityResult<Defra.WasteObligations.Api.Data.Entities.ObligationCalculationInstruction>(instruction);
     }
 
     private static async Task<IResult> Handle(

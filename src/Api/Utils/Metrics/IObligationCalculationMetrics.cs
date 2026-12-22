@@ -8,4 +8,5 @@ public interface IObligationCalculationMetrics
     void SubmitterFailed();
     void Instruction(CalculationInstructionOutcome outcome);
     void FetchDuration(TimeSpan duration);
+    void InstructionDuration(TimeSpan duration);
 }

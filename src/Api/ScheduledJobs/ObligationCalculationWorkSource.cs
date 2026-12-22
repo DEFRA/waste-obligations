@@ -1,3 +1,4 @@
+using Defra.WasteObligations.Api.Data;
 using Defra.WasteObligations.Api.Data.Entities;
 using Defra.WasteObligations.Api.Services.Scheduling;
 using MongoDB.Bson;
@@ -5,7 +6,7 @@ using MongoDB.Driver;
 
 namespace Defra.WasteObligations.Api.ScheduledJobs;
 
-public class ObligationCalculationWorkSource(IMongoDatabase database)
+public class ObligationCalculationWorkSource(IMongoDatabase database, TimeProvider timeProvider)
     : IScheduledJobWorkSource<ObligationCalculationInstruction>
 {
     private readonly IMongoCollection<ObligationCalculationInstruction> _instructions =
@@ -38,10 +39,9 @@ public class ObligationCalculationWorkSource(IMongoDatabase database)
     {
         var result = await _instructions.UpdateOneAsync(
             ActiveFilter() & Builders<ObligationCalculationInstruction>.Filter.Eq(x => x.Id, work.Payload.Id),
-            Builders<ObligationCalculationInstruction>.Update.Set(
-                x => x.Status,
-                ObligationCalculationInstructionStatus.Running
-            ),
+            Builders<ObligationCalculationInstruction>
+                .Update.Set(x => x.Status, ObligationCalculationInstructionStatus.Running)
+                .Set(x => x.StartedAt, timeProvider.GetUtcNowWithoutMicroseconds()),
             cancellationToken: cancellationToken
         );
 
@@ -82,6 +82,24 @@ public class ObligationCalculationWorkSource(IMongoDatabase database)
                         )
                     )
                 ),
+                new(
+                    "$set",
+                    new BsonDocument(
+                        "completedAt",
+                        new BsonDocument(
+                            "$cond",
+                            new BsonArray
+                            {
+                                new BsonDocument(
+                                    "$eq",
+                                    new BsonArray { "$status", nameof(ObligationCalculationInstructionStatus.Failed) }
+                                ),
+                                timeProvider.GetUtcNowWithoutMicroseconds(),
+                                "$$REMOVE",
+                            }
+                        )
+                    )
+                ),
             };
         var result = await _instructions.UpdateOneAsync(
             x => x.Id == work.Payload.Id && x.Status == ObligationCalculationInstructionStatus.Running,
@@ -101,10 +119,9 @@ public class ObligationCalculationWorkSource(IMongoDatabase database)
     {
         var result = await _instructions.UpdateOneAsync(
             x => x.Id == work.Payload.Id && x.Status == ObligationCalculationInstructionStatus.Running,
-            Builders<ObligationCalculationInstruction>.Update.Set(
-                x => x.Status,
-                ObligationCalculationInstructionStatus.Completed
-            ),
+            Builders<ObligationCalculationInstruction>
+                .Update.Set(x => x.Status, ObligationCalculationInstructionStatus.Completed)
+                .Set(x => x.CompletedAt, timeProvider.GetUtcNowWithoutMicroseconds()),
             cancellationToken: cancellationToken
         );
         if (result.MatchedCount != 1)

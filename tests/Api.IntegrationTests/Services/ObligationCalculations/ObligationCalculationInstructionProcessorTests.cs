@@ -42,13 +42,14 @@ public class ObligationCalculationInstructionProcessorTests : IntegrationTestBas
             [newer, terminal, older],
             cancellationToken: TestContext.Current.CancellationToken
         );
-        var source = new ObligationCalculationWorkSource(GetMongoApplicationDatabase());
+        var source = new ObligationCalculationWorkSource(GetMongoApplicationDatabase(), TimeProvider.System);
         var logger = new RecordingLogger<ObligationCalculationProcessor>();
         var packaging = EmptyPackaging();
         var processor = new ObligationCalculationProcessor(
             packaging,
             Substitute.For<IObligationCalculator>(),
             Substitute.For<IObligationCalculationService>(),
+            new ObligationCalculationInstructionService(GetMongoApplicationDatabase(), TimeProvider.System),
             Substitute.For<IObligationCalculationMetrics>(),
             TimeProvider.System,
             logger
@@ -59,13 +60,27 @@ public class ObligationCalculationInstructionProcessorTests : IntegrationTestBas
         work.Payload.Id.Should().Be(older.Id);
         (await Read(older)).Status.Should().Be(ObligationCalculationInstructionStatus.Pending);
         (await source.TryStart(work, TestContext.Current.CancellationToken)).Should().BeTrue();
+        var started = await Read(older);
+        started.StartedAt.Should().BeCloseTo(DateTime.UtcNow, TimeSpan.FromMinutes(1));
+        started.CompletedAt.Should().BeNull();
+        started.Submitters.Should().BeNull();
         await processor.Process(work.Payload, TestContext.Current.CancellationToken);
         (await Read(older)).Status.Should().Be(ObligationCalculationInstructionStatus.Running);
         await source.Complete(work, TestContext.Current.CancellationToken);
 
-        (await Read(older))
+        var completed = await Read(older);
+        completed
             .Should()
-            .BeEquivalentTo(older with { Status = ObligationCalculationInstructionStatus.Completed });
+            .BeEquivalentTo(
+                older with
+                {
+                    Status = ObligationCalculationInstructionStatus.Completed,
+                    StartedAt = started.StartedAt,
+                    CompletedAt = completed.CompletedAt,
+                    Submitters = new ObligationCalculationSubmitterCounts(),
+                }
+            );
+        completed.CompletedAt.Should().BeOnOrAfter(started.StartedAt.Value);
         (await Read(newer)).Should().BeEquivalentTo(newer);
         (await Read(terminal)).Should().BeEquivalentTo(terminal);
         logger
@@ -84,7 +99,7 @@ public class ObligationCalculationInstructionProcessorTests : IntegrationTestBas
             instruction,
             cancellationToken: TestContext.Current.CancellationToken
         );
-        var source = new ObligationCalculationWorkSource(GetMongoApplicationDatabase());
+        var source = new ObligationCalculationWorkSource(GetMongoApplicationDatabase(), TimeProvider.System);
 
         (await source.GetNext([], TestContext.Current.CancellationToken)).Should().BeNull();
         (await Read(instruction)).Should().BeEquivalentTo(instruction);
@@ -214,6 +229,7 @@ public class ObligationCalculationInstructionProcessorTests : IntegrationTestBas
             packaging,
             Substitute.For<IObligationCalculator>(),
             Substitute.For<IObligationCalculationService>(),
+            Substitute.For<IObligationCalculationInstructionService>(),
             Substitute.For<IObligationCalculationMetrics>(),
             TimeProvider.System,
             new RecordingLogger<ObligationCalculationProcessor>()
@@ -368,7 +384,7 @@ public class ObligationCalculationInstructionProcessorTests : IntegrationTestBas
 
         attempts.Should().Be(expectedFailures);
         (await Read(instruction)).FailureCount.Should().Be(expectedFailures);
-        var source = new ObligationCalculationWorkSource(GetMongoApplicationDatabase());
+        var source = new ObligationCalculationWorkSource(GetMongoApplicationDatabase(), TimeProvider.System);
         (await source.GetNext([], TestContext.Current.CancellationToken)).Should().BeNull();
         (await source.TryStart(new(instruction.Id.ToString(), instruction), TestContext.Current.CancellationToken))
             .Should()
@@ -401,7 +417,7 @@ public class ObligationCalculationInstructionProcessorTests : IntegrationTestBas
                 },
                 cancellationToken: TestContext.Current.CancellationToken
             );
-        var source = new ObligationCalculationWorkSource(GetMongoApplicationDatabase());
+        var source = new ObligationCalculationWorkSource(GetMongoApplicationDatabase(), TimeProvider.System);
         var work = await source.GetNext([], TestContext.Current.CancellationToken);
         work.Should().NotBeNull();
         work.Payload.FailureCount.Should().Be(0);
@@ -411,11 +427,13 @@ public class ObligationCalculationInstructionProcessorTests : IntegrationTestBas
         (await Read(work.Payload)).Status.Should().Be(ObligationCalculationInstructionStatus.Running);
         await source.RecordFailure(work, 3, TestContext.Current.CancellationToken);
         (await Read(work.Payload)).Status.Should().Be(ObligationCalculationInstructionStatus.Running);
+        (await Read(work.Payload)).CompletedAt.Should().BeNull();
         await source.RecordFailure(work, 3, TestContext.Current.CancellationToken);
 
         var stored = await Read(work.Payload);
         stored.FailureCount.Should().Be(3);
         stored.Status.Should().Be(ObligationCalculationInstructionStatus.Failed);
+        stored.CompletedAt.Should().BeCloseTo(DateTime.UtcNow, TimeSpan.FromMinutes(1));
         (await source.GetNext([], TestContext.Current.CancellationToken)).Should().BeNull();
     }
 
@@ -469,6 +487,7 @@ public class ObligationCalculationInstructionProcessorTests : IntegrationTestBas
             .AddSingleton(EmptyPackaging())
             .AddSingleton(Substitute.For<IObligationCalculator>())
             .AddSingleton(Substitute.For<IObligationCalculationService>())
+            .AddTransient<IObligationCalculationInstructionService, ObligationCalculationInstructionService>()
             .AddRequestMetrics()
             .AddScheduledJobs(configuration);
         if (processor is not null)

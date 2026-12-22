@@ -761,6 +761,7 @@ public class PackagingCalculationTests : IntegrationTestBase
                 TimeProvider.System
             ),
             service ?? new ObligationCalculationService(Context(), CreateAuditEventService()),
+            Substitute.For<IObligationCalculationInstructionService>(),
             metrics ?? Substitute.For<IObligationCalculationMetrics>(),
             TimeProvider.System,
             _logger

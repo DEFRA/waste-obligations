@@ -18,6 +18,7 @@ public static class Metrics
         public const string ObligationCalculationPackagingFetchDuration = nameof(
             ObligationCalculationPackagingFetchDuration
         );
+        public const string ObligationCalculationInstructionDuration = nameof(ObligationCalculationInstructionDuration);
         public const string ComplianceDeclarationCreated = nameof(ComplianceDeclarationCreated);
         public const string ComplianceDeclarationUpdated = nameof(ComplianceDeclarationUpdated);
         public const string ComplianceDeclarationDeleted = nameof(ComplianceDeclarationDeleted);

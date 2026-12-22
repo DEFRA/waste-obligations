@@ -26,4 +26,23 @@ public record ObligationCalculationInstruction
 
     [BsonDateTimeOptions(Kind = DateTimeKind.Utc)]
     public required DateTime CreatedAt { get; init; }
+
+    /// <summary>When the latest attempt started.</summary>
+    [BsonDateTimeOptions(Kind = DateTimeKind.Utc)]
+    public DateTime? StartedAt { get; init; }
+
+    /// <summary>When the instruction completed, or failed for the last time.</summary>
+    [BsonDateTimeOptions(Kind = DateTimeKind.Utc)]
+    public DateTime? CompletedAt { get; init; }
+
+    /// <summary>The latest attempt's submitters by outcome, once it has been through the packaging data.</summary>
+    public ObligationCalculationSubmitterCounts? Submitters { get; init; }
+}
+
+public record ObligationCalculationSubmitterCounts
+{
+    public int Created { get; init; }
+    public int Updated { get; init; }
+    public int Unchanged { get; init; }
+    public int Failed { get; init; }
 }

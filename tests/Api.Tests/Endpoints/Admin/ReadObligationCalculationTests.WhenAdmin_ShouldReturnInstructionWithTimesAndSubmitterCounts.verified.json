@@ -1,0 +1,17 @@
+﻿{
+  "id": "68bc00000000000000000001",
+  "obligationYear": 2026,
+  "submitterId": null,
+  "correlationId": "request-123",
+  "status": "Completed",
+  "failureCount": 0,
+  "createdAt": "DateTimeOffset_1",
+  "startedAt": "DateTimeOffset_2",
+  "completedAt": "DateTimeOffset_3",
+  "submitters": {
+    "created": 2,
+    "updated": 43,
+    "unchanged": 385,
+    "failed": 0
+  }
+}

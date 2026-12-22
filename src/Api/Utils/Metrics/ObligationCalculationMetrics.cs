@@ -9,6 +9,7 @@ public sealed class ObligationCalculationMetrics : IObligationCalculationMetrics
     private readonly Counter<long> _submitter;
     private readonly Counter<long> _instruction;
     private readonly Histogram<double> _fetchDuration;
+    private readonly Histogram<double> _instructionDuration;
 
     public ObligationCalculationMetrics(IMeterFactory factory)
     {
@@ -22,6 +23,11 @@ public sealed class ObligationCalculationMetrics : IObligationCalculationMetrics
             Metrics.Names.ObligationCalculationPackagingFetchDuration,
             nameof(Unit.SECONDS),
             "Logical full-year fetch including retries and response deserialisation"
+        );
+        _instructionDuration = meter.CreateHistogram<double>(
+            Metrics.Names.ObligationCalculationInstructionDuration,
+            nameof(Unit.SECONDS),
+            "One attempt at an instruction: the packaging fetch and every submitter's calculation and save"
         );
     }
 
@@ -57,4 +63,6 @@ public sealed class ObligationCalculationMetrics : IObligationCalculationMetrics
         );
 
     public void FetchDuration(TimeSpan duration) => _fetchDuration.Record(duration.TotalSeconds);
+
+    public void InstructionDuration(TimeSpan duration) => _instructionDuration.Record(duration.TotalSeconds);
 }
