@@ -399,9 +399,9 @@ Long-term cleanup or expiry of obsolete summaries remains an operational retenti
 
 #### Non-blocking obligation enrichment
 
-Organisation-obligation hydration is not an eligibility or endpoint-availability condition. A candidate belongs in the view solely because it has a registered eligibility row, a resolved reference number, and no Submitted/Accepted declaration. The endpoint must behave as follows:
+Organisation-obligation hydration is not an endpoint-availability condition, but the search returns only candidates whose `recyclingObligationsMet` is known (`true` or `false`): a candidate with a registered eligibility row, a resolved reference number and no Submitted/Accepted declaration whose value is `null` is left out of the rows and the total until a summary makes it known. This is a tactical measure while registration data is corrected. The endpoint must behave as follows:
 
-- no successful `OrganisationObligationSummary` yet: return `obligationCoveragePercentage: null` and `recyclingObligationsMet: null`;
+- no successful `OrganisationObligationSummary` yet: the organisation is not returned (its `recyclingObligationsMet` is `null`);
 - current `Ready` summary: return its calculated percentage and recycling-obligations result;
 - failed or stale summary: return its most recently calculated percentage and recycling-obligations result when one exists, otherwise the same `null`/`null` default.
 
@@ -865,7 +865,7 @@ Promotion enqueues the distinct active organisation/year keys for obligation hyd
 }
 ```
 
-Immediately after `g1` is promoted, Acme can be returned with `obligationCoveragePercentage: null` and `recyclingObligationsMet: null`; the obligation worker is independent of eligibility and progressively replaces those unknowns with the calculated summary. Thereafter the organisation-obligation summary changes independently: a PRN status change for Acme is observed at its next scheduled organisation-obligation refresh and updates this one document; it does not create `g2`.
+Immediately after `g1` is promoted, Acme has `obligationCoveragePercentage: null` and `recyclingObligationsMet: null` and is not returned by the search; the obligation worker is independent of eligibility and progressively replaces those unknowns with the calculated summary, after which Acme is returned. Thereafter the organisation-obligation summary changes independently: a PRN status change for Acme is observed at its next scheduled organisation-obligation refresh and updates this one document; it does not create `g2`.
 
 Suppose Beta already has a submitted declaration. Its eligibility row has `isVisibleInUnsubmittedView: false`; Acme's equivalent row has `isVisibleInUnsubmittedView: true`.
 

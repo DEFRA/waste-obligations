@@ -55,6 +55,11 @@ public class UnsubmittedOrganisationsService(
                 x => x.IsVisibleInUnsubmittedView,
                 true
             ),
+            // An unknown status (no Met or Not met material yet) is left out until it is known.
+            Builders<OrganisationComplianceDeclarationEligibilityEntity>.Filter.Ne(
+                x => x.RecyclingObligationsMet,
+                null
+            ),
         };
         if (query.ObligationYear.HasValue)
         {

@@ -128,6 +128,7 @@ public class ReadAdminDataTests(ApiWebApplicationFactory factory, ITestOutputHel
             .With(x => x.Id, ObjectId.Parse("68bc00000000000000000006"))
             .With(x => x.Generation, "retained")
             .With(x => x.ReferenceNumberResolutionState, OrganisationReferenceNumberResolutionState.Failed)
+            .With(x => x.RecyclingObligationsMet, (bool?)null)
             .Create();
         AdminDataService
             .ReadEligibility(
