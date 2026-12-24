@@ -130,4 +130,10 @@ public static class Endpoints
 
         public static string Delete(string id) => $"{Root}/{id}";
     }
+
+    public static class ObligationCalculations
+    {
+        public static string Delete(Guid submitterOrganisationId, int obligationYear) =>
+            $"obligation-calculations?submitterOrganisationId={submitterOrganisationId}&obligationYear={obligationYear}";
+    }
 }

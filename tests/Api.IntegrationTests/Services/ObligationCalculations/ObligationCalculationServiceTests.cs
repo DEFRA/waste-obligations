@@ -611,6 +611,98 @@ public class ObligationCalculationServiceTests : IntegrationTestBase
     }
 
     [Fact]
+    public async Task Delete_ShouldRemoveOnlyThatSubmitterAndYearWithoutRecordingAnEvent()
+    {
+        var subject = Subject();
+        var target = await subject.Save(Calculation(), TestContext.Current.CancellationToken);
+        await subject.Save(ChangeKilograms(target), TestContext.Current.CancellationToken);
+        var otherYear = await subject.Save(
+            Calculation() with
+            {
+                SubmitterOrganisationId = target.SubmitterOrganisationId,
+                ObligationYear = target.ObligationYear + 1,
+            },
+            TestContext.Current.CancellationToken
+        );
+        await subject.Save(ChangeKilograms(otherYear), TestContext.Current.CancellationToken);
+        var otherSubmitter = await subject.Save(
+            Calculation() with
+            {
+                ObligationYear = target.ObligationYear,
+            },
+            TestContext.Current.CancellationToken
+        );
+        var eventsBefore = await Events();
+
+        var deleted = await subject.Delete(
+            target.SubmitterOrganisationId,
+            target.ObligationYear,
+            TestContext.Current.CancellationToken
+        );
+
+        deleted.Should().BeTrue();
+        (
+            await Current
+                .Find(FilterDefinition<ObligationCalculation>.Empty)
+                .ToListAsync(TestContext.Current.CancellationToken)
+        )
+            .Select(x => x.Id)
+            .Should()
+            .BeEquivalentTo(new[] { otherYear.Id, otherSubmitter.Id });
+        (
+            await History
+                .Find(FilterDefinition<ObligationCalculationHistory>.Empty)
+                .ToListAsync(TestContext.Current.CancellationToken)
+        )
+            .Should()
+            .ContainSingle()
+            .Which.Calculation.Id.Should()
+            .Be(otherYear.Id);
+        (await Events()).Should().BeEquivalentTo(eventsBefore);
+    }
+
+    [Fact]
+    public async Task Delete_WhenNoCalculation_ShouldReturnFalse()
+    {
+        var existing = await Subject().Save(Calculation(), TestContext.Current.CancellationToken);
+
+        var deleted = await Subject()
+            .Delete(
+                existing.SubmitterOrganisationId,
+                existing.ObligationYear + 1,
+                TestContext.Current.CancellationToken
+            );
+
+        deleted.Should().BeFalse();
+        (
+            await Current.CountDocumentsAsync(
+                FilterDefinition<ObligationCalculation>.Empty,
+                cancellationToken: TestContext.Current.CancellationToken
+            )
+        )
+            .Should()
+            .Be(1);
+    }
+
+    [Fact]
+    public async Task Delete_ThenSave_ShouldCreateVersionOneAgain()
+    {
+        var subject = Subject();
+        var first = await subject.Save(Calculation(), TestContext.Current.CancellationToken);
+        await subject.Save(ChangeKilograms(first), TestContext.Current.CancellationToken);
+        await subject.Delete(
+            first.SubmitterOrganisationId,
+            first.ObligationYear,
+            TestContext.Current.CancellationToken
+        );
+
+        var recreated = await subject.SaveWithOutcome(first, TestContext.Current.CancellationToken);
+
+        recreated.Outcome.Should().Be(CalculationSaveOutcome.Created);
+        recreated.Calculation.Version.Should().Be(1);
+    }
+
+    [Fact]
     public async Task Indexes_ShouldSupportCurrentAndHistoryReadShapes()
     {
         var first = await Subject().Save(Calculation(), TestContext.Current.CancellationToken);

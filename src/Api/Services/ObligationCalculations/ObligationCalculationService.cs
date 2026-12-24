@@ -105,6 +105,38 @@ public class ObligationCalculationService(IDbContext dbContext, IAuditEventServi
         }
     }
 
+    public Task<bool> Delete(Guid submitterOrganisationId, int obligationYear, CancellationToken cancellationToken) =>
+        dbContext.ExecuteTransaction(
+            async (session, token) =>
+            {
+                var current = await dbContext
+                    .ObligationCalculations.Find(
+                        session,
+                        x => x.SubmitterOrganisationId == submitterOrganisationId && x.ObligationYear == obligationYear
+                    )
+                    .SingleOrDefaultAsync(token);
+                if (current is null)
+                    return false;
+
+                await dbContext.ObligationCalculationHistory.DeleteManyAsync(
+                    session,
+                    x => x.Calculation.Id == current.Id,
+                    cancellationToken: token
+                );
+                var result = await dbContext.ObligationCalculations.DeleteOneAsync(
+                    session,
+                    x => x.Id == current.Id && x.Version == current.Version,
+                    cancellationToken: token
+                );
+                if (result.DeletedCount != 1)
+                    throw new ConcurrencyException("The obligation calculation has changed. Reload and try again.");
+
+                return true;
+            },
+            "Delete obligation calculation",
+            cancellationToken
+        );
+
     private Task RecordEvent(
         IClientSessionHandle session,
         BsonDocument? previous,
