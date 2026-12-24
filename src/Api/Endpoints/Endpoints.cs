@@ -1,5 +1,6 @@
 using Defra.WasteObligations.Api.Endpoints.Admin;
 using Defra.WasteObligations.Api.Endpoints.ComplianceDeclarations;
+using Defra.WasteObligations.Api.Endpoints.ObligationCalculations;
 using Defra.WasteObligations.Api.Endpoints.Organisations;
 
 namespace Defra.WasteObligations.Api.Endpoints;
@@ -11,5 +12,6 @@ public static class Endpoints
         app.MapAdminEndpoints();
         app.MapOrganisationEndpoints();
         app.MapComplianceDeclarationEndpoints();
+        app.MapObligationCalculationEndpoints();
     }
 }
