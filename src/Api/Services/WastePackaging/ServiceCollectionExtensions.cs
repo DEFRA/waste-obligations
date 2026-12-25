@@ -1,5 +1,4 @@
 using Defra.WasteObligations.Api.Utils.Http;
-using Microsoft.Extensions.Http.Resilience;
 using Microsoft.Extensions.Options;
 
 namespace Defra.WasteObligations.Api.Services.WastePackaging;
@@ -13,7 +12,7 @@ public static class ServiceCollectionExtensions
     {
         const string name = WastePackagingOptions.SectionName;
         services.AddOptions<WastePackagingOptions>().BindConfiguration(name).ValidateDataAnnotations();
-        services.AddOptions<HttpStandardResilienceOptions>(name).BindConfiguration(name);
+        services.AddOptions<HttpResilienceOptions>(name).BindConfiguration(name);
         services
             .AddHttpClient<IWastePackagingService, WastePackagingService>()
             .AddCorrelationIdHandler()

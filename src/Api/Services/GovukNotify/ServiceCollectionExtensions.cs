@@ -1,5 +1,4 @@
 using Defra.WasteObligations.Api.Utils.Http;
-using Microsoft.Extensions.Http.Resilience;
 using Microsoft.Extensions.Options;
 using Notify.Client;
 using Notify.Interfaces;
@@ -14,7 +13,7 @@ public static class ServiceCollectionExtensions
 
         services.AddSingleton<IValidateOptions<GovukNotifyOptions>, GovukNotifyOptionsValidator>();
         services.AddOptions<GovukNotifyOptions>().BindConfiguration(name).ValidateDataAnnotations();
-        services.AddOptions<HttpStandardResilienceOptions>(name).BindConfiguration(name);
+        services.AddOptions<HttpResilienceOptions>(name).BindConfiguration(name);
 
         services
             .AddHttpClient<IGovukNotifyService, GovukNotifyService>()
