@@ -46,7 +46,7 @@
     <PackageReference Include="Snappier" Version="1.3.3" />
     <!-- added due to https://github.com/advisories/GHSA-v5pm-xwqc-g5wc -->
     <PackageReference Include="Microsoft.OpenAPI" Version="2.13.1" />
-    <PackageReference Include="System.IdentityModel.Tokens.Jwt" Version="8.25.0" />
+    <PackageReference Include="System.IdentityModel.Tokens.Jwt" Version="8.26.0" />
   </ItemGroup>
 
   <ItemGroup>
