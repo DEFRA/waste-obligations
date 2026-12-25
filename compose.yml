@@ -42,7 +42,7 @@ services:
     restart: unless-stopped
 
   floci-init:
-    image: amazon/aws-cli:2.43.3@sha256:60216609894490414bd7b7e59738bd5fccbc885d131dd2d862c704766307c25d
+    image: amazon/aws-cli:2.44.5@sha256:ac9e777bb646806860458cb4f10d89301e3208f3c0e8d44dc20fc47af12d0835
     entrypoint: ["/bin/sh", "/compose/init-floci.sh"]
     depends_on:
       floci:
