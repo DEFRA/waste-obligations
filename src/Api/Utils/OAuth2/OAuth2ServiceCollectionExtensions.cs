@@ -1,5 +1,4 @@
 using Defra.WasteObligations.Api.Utils.Http;
-using Microsoft.Extensions.Http.Resilience;
 using Microsoft.Extensions.Options;
 
 namespace Defra.WasteObligations.Api.Utils.OAuth2;
@@ -14,7 +13,7 @@ public static class OAuth2ServiceCollectionExtensions
         if (!HasOAuth2HttpClientRegistration(services))
         {
             services
-                .AddOptions<HttpStandardResilienceOptions>(OAuth2Client.HttpClientName)
+                .AddOptions<HttpResilienceOptions>(OAuth2Client.HttpClientName)
                 .BindConfiguration(OAuth2Client.HttpClientName);
             services
                 .AddHttpClient(OAuth2Client.HttpClientName)

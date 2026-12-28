@@ -3,10 +3,10 @@ using Defra.WasteObligations.Api.Data.Entities;
 using Defra.WasteObligations.Api.ScheduledJobs;
 using Defra.WasteObligations.Api.Services.ObligationCalculations;
 using Defra.WasteObligations.Api.Services.WastePackaging;
+using Defra.WasteObligations.Api.Utils.Http;
 using Defra.WasteObligations.Api.Utils.Metrics;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Http.Resilience;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
 using NSubstitute;
@@ -33,7 +33,7 @@ public class ObligationCalculationProcessorMetricsTests
         var services = new ServiceCollection();
         services.AddSingleton<IConfiguration>(new ConfigurationBuilder().AddInMemoryCollection(settings).Build());
         services.AddWastePackagingService();
-        services.Configure<HttpStandardResilienceOptions>(
+        services.Configure<HttpResilienceOptions>(
             "WastePackaging",
             options =>
                 options.Retry.OnRetry = _ =>

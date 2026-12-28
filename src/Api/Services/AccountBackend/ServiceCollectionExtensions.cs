@@ -1,6 +1,5 @@
 using Defra.WasteObligations.Api.Utils.Http;
 using Defra.WasteObligations.Api.Utils.OAuth2;
-using Microsoft.Extensions.Http.Resilience;
 using Microsoft.Extensions.Options;
 
 namespace Defra.WasteObligations.Api.Services.AccountBackend;
@@ -15,7 +14,7 @@ public static class ServiceCollectionExtensions
         const string name = AccountBackendOptions.SectionName;
 
         services.AddOAuth2Client<AccountBackendOptions>(name);
-        services.AddOptions<HttpStandardResilienceOptions>(name).BindConfiguration(name);
+        services.AddOptions<HttpResilienceOptions>(name).BindConfiguration(name);
 
         services
             .AddHttpClient<IAccountBackendService, AccountBackendService>()

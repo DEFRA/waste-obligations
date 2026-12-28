@@ -1,6 +1,6 @@
 using Microsoft.Extensions.Http.Resilience;
-using Microsoft.Extensions.Options;
 using Polly;
+using Polly.Telemetry;
 
 namespace Defra.WasteObligations.Api.Utils.Http;
 
@@ -26,9 +26,18 @@ public static class HttpClientBuilderExtensions
                 name,
                 (builder, context) =>
                 {
-                    var options = context
-                        .ServiceProvider.GetRequiredService<IOptionsMonitor<HttpStandardResilienceOptions>>()
-                        .Get(name);
+                    var options = context.GetOptions<HttpResilienceOptions>(name);
+                    var telemetry = new TelemetryOptions(context.GetOptions<TelemetryOptions>())
+                    {
+                        SeverityProvider = args =>
+                            args.Event.EventName switch
+                            {
+                                "OnRetry" => options.OnRetrySeverity,
+                                "OnTimeout" when args.Source.StrategyName == options.AttemptTimeout.Name =>
+                                    options.OnAttemptTimeoutSeverity,
+                                _ => args.Event.Severity,
+                            },
+                    };
 
                     if (retryUnsafeHttpMethods)
                     {
@@ -37,6 +46,7 @@ public static class HttpClientBuilderExtensions
                     }
 
                     builder
+                        .ConfigureTelemetry(telemetry)
                         .AddTimeout(options.TotalRequestTimeout)
                         .AddRetry(options.Retry)
                         .AddTimeout(options.AttemptTimeout);
