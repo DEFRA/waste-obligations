@@ -25,7 +25,7 @@ services:
     pull_policy: always
     environment:
       TZ: Europe/London
-    image: sheyenrath/wiremock.net:2.20.0@sha256:6b938666b50310222e83eb5217941ddaf410518250b29f9290ffcf415fe0f26c
+    image: sheyenrath/wiremock.net:2.36.0@sha256:1f0859194413709125068ba7a7dc1365abb9300d5c04aa4ed2ae452578bdd569
     ports:
       - "9090:80"
 
